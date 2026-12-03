@@ -74,8 +74,6 @@ pub struct Config {
     /// лимит GitHub API 60 запросов/час на IP).
     pub update_check_last: u64,
     pub window_max: bool,
-    pub win_w: f32,
-    pub win_h: f32,
     /// Центрировать окно лаунчера при запуске.
     #[serde(default)]
     pub center_window: bool,
@@ -125,11 +123,18 @@ pub struct Config {
     /// Предпочитаемый регион: 0 — Авто, 1 — DE Германия, 2 — GB Лондон, 3 — US Восток, 4 — US Запад, 5 — SG Азия.
     #[serde(default)]
     pub preferred_region: i32,
+    /// Предлагать в главном меню вход на последний сервер Roblox.
+    #[serde(default = "default_true")]
+    pub last_server_prompt: bool,
+    /// Сколько минут показывать последний сервер в главном меню (0 = бессрочно, по умолчанию 120 = 2 часа).
+    #[serde(default = "default_last_server_ttl")]
+    pub last_server_ttl_mins: u32,
 }
 
 fn default_res_w() -> u32 { 1920 }
 fn default_res_h() -> u32 { 1080 }
 fn default_true() -> bool { true }
+fn default_last_server_ttl() -> u32 { 120 }
 
 impl Default for Config {
     fn default() -> Self {
@@ -171,8 +176,6 @@ impl Default for Config {
             auto_clean_last: 0,
             update_check_last: 0,
             window_max: false,
-            win_w: 1120.0,
-            win_h: 700.0,
             center_window: true,
             center_game: false,
             game_res_mode: 0,
@@ -192,6 +195,8 @@ impl Default for Config {
             font_mode: 0,
             font_path: String::new(),
             preferred_region: 0,
+            last_server_prompt: true,
+            last_server_ttl_mins: 120,
         }
     }
 }

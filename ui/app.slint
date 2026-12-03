@@ -65,6 +65,11 @@ export component AppWindow inherits Window {
     in-out property <string> flags-count: "0";
     in-out property <string> hours-count: "0";
     in-out property <string> session-text: "";
+    in-out property <bool> last-server-visible: false;
+    in-out property <string> last-server-title: "";
+    in-out property <string> last-server-meta: "";
+    in-out property <image> last-server-icon;
+    in-out property <bool> last-server-has-icon: false;
     in-out property <[PlaceRow]> top-places: [];
     /// Минуты по последним 14 дням (старые → новые) + подписи DD.MM.
     in-out property <[int]> play-days: [];
@@ -177,6 +182,8 @@ export component AppWindow inherits Window {
     in-out property <bool> set-show-logs: true;
     /// Всплывающее уведомление о сервере и пинге при подключении.
     in-out property <bool> set-notify-server: true;
+    in-out property <bool> set-last-server-prompt: true;
+    in-out property <int> set-last-server-ttl: 120;
     in-out property <bool> set-discord-rp: true;
     in-out property <bool> set-rp-place: true;
     in-out property <bool> set-rp-time: true;
@@ -217,14 +224,6 @@ export component AppWindow inherits Window {
     in-out property <string> set-game-res-h: "1080";
     in-out property <bool> set-live-bg: true;
 
-    // Кастомное разрешение для конкретной игры (Modal)
-    in-out property <bool> game-res-modal-open: false;
-    in-out property <string> game-res-modal-place: "";
-    in-out property <string> game-res-modal-title: "";
-    in-out property <int> game-res-modal-mode: 0;
-    in-out property <string> game-res-modal-w: "1920";
-    in-out property <string> game-res-modal-h: "1080";
-
     /// Тело модального подтверждения ("" — закрыто).
     in-out property <string> confirm-body: "";
 
@@ -247,6 +246,8 @@ export component AppWindow inherits Window {
     callback cancel-install();
     callback link-go(string);
     callback link-paste();
+    callback rejoin-last-server();
+    callback dismiss-last-server();
     callback games-add(string);
     callback games-launch(string);
     callback games-fav(string);
@@ -283,6 +284,9 @@ export component AppWindow inherits Window {
     callback auto-clean-set(bool);
     callback show-logs-set(bool);
     callback notify-server-set(bool);
+    callback last-server-prompt-set(bool);
+    callback last-server-ttl-set(int);
+    callback last-server-ttl-custom-set(string);
     callback pref-region-set(int);
     callback cfg-export();
     callback cfg-import();
@@ -340,8 +344,6 @@ export component AppWindow inherits Window {
     callback dlg-edited(string);
     callback dlg-ok(string);
     callback dlg-cancel();
-    callback game-res-modal-save(string, int, int, int);
-    callback game-res-modal-close();
     callback center-window-set(bool);
     callback center-game-set(bool);
     callback game-res-mode-set(int);
@@ -465,6 +467,11 @@ export component AppWindow inherits Window {
                     flags-count: root.flags-count;
                     hours-count: root.hours-count;
                     session-text: root.session-text;
+                    last-server-visible: root.last-server-visible;
+                    last-server-title: root.last-server-title;
+                    last-server-meta: root.last-server-meta;
+                    last-server-icon: root.last-server-icon;
+                    last-server-has-icon: root.last-server-has-icon;
                     top-places: root.top-places;
                     play-days: root.play-days;
                     play-labels: root.play-labels;
@@ -477,6 +484,8 @@ export component AppWindow inherits Window {
                     link-go(url) => { root.link-go(url); }
                     link-changed => { root.link-changed(); }
                     link-paste => { root.link-paste(); }
+                    rejoin-last-server => { root.rejoin-last-server(); }
+                    dismiss-last-server => { root.dismiss-last-server(); }
                 }
             }
 
@@ -710,6 +719,8 @@ export component AppWindow inherits Window {
                     auto-clean: root.set-auto-clean;
                     show-logs: root.set-show-logs;
                     notify-server: root.set-notify-server;
+                    last-server-prompt: root.set-last-server-prompt;
+                    last-server-ttl: root.set-last-server-ttl;
                     pref-region: root.set-pref-region;
                     discord-rp: root.set-discord-rp;
                     rp-place: root.set-rp-place;
@@ -757,6 +768,9 @@ export component AppWindow inherits Window {
                     auto-clean-set(v) => { root.auto-clean-set(v); }
                     show-logs-set(v) => { root.show-logs-set(v); }
                     notify-server-set(v) => { root.notify-server-set(v); }
+                    last-server-prompt-set(v) => { root.last-server-prompt-set(v); }
+                    last-server-ttl-set(m) => { root.last-server-ttl-set(m); }
+                    last-server-ttl-custom-set(s) => { root.last-server-ttl-custom-set(s); }
                     pref-region-set(r) => { root.pref-region-set(r); }
                     cfg-export => { root.cfg-export(); }
                     cfg-import => { root.cfg-import(); }
@@ -874,208 +888,6 @@ export component AppWindow inherits Window {
                         kind: 0;
                         height: 36px;
                         clicked => { root.confirm-yes(); }
-                    }
-                }
-            }
-        }
-    }
-
-    // ===== Модальное окно кастомного разрешения плейса =====
-    Rectangle {
-        property <bool> is-open: root.game-res-modal-open;
-        opacity: is-open ? 1.0 : 0.0;
-        visible: is-open || self.opacity > 0.001;
-        animate opacity { duration: 180ms; easing: ease-out; }
-
-        x: 0;
-        y: 0;
-        width: 100%;
-        height: 100%;
-        background: #06070bcc;
-
-        TouchArea {
-            width: 100%;
-            height: 100%;
-            clicked => { root.game-res-modal-close(); }
-        }
-
-        modal-res := Rectangle {
-            x: (parent.width - self.width) / 2;
-            y: ((parent.height - self.height) / 2) + (is-open ? 0px : 20px);
-            animate y { duration: 260ms; easing: cubic-bezier(0.34, 1.25, 0.64, 1); }
-            opacity: is-open ? 1.0 : 0.0;
-            animate opacity { duration: 180ms; easing: ease-out; }
-            width: 440px;
-            height: 310px;
-            background: Theme.surface;
-            border-width: 1px;
-            border-color: Theme.border-hover;
-            border-radius: 20px;
-            clip: true;
-
-            VerticalLayout {
-                padding: 24px;
-                spacing: 14px;
-
-                HorizontalLayout {
-                    Text {
-                        text: "Разрешение окна игры";
-                        font-family: Theme.font-display;
-                        font-weight: 700;
-                        font-size: 16px;
-                        color: Theme.text-primary;
-                        horizontal-stretch: 1;
-                        vertical-alignment: center;
-                    }
-
-                    Rectangle {
-                        width: 28px;
-                        height: 28px;
-                        border-radius: Theme.r-sm;
-                        background: res-x-touch.has-hover ? #ffffff14 : transparent;
-                        animate background { duration: Theme.t-fast; }
-
-                        IconCross {
-                            width: 10px;
-                            height: 10px;
-                            c: res-x-touch.has-hover ? Theme.text-primary : Theme.text-secondary;
-                            x: (parent.width - self.width) / 2;
-                            y: (parent.height - self.height) / 2;
-                        }
-
-                        res-x-touch := TouchArea {
-                            mouse-cursor: MouseCursor.pointer;
-                            clicked => { root.game-res-modal-close(); }
-                        }
-                    }
-                }
-
-                Text {
-                    text: root.game-res-modal-title;
-                    font-size: 13px;
-                    color: Theme.accent;
-                    overflow: elide;
-                }
-
-                HorizontalLayout {
-                    spacing: 6px;
-                    Btn {
-                        label: "По умолчанию";
-                        kind: 2;
-                        active: root.game-res-modal-mode == 0;
-                        width: 120px;
-                        height: 28px;
-                        clicked => { root.game-res-modal-mode = 0; }
-                    }
-                    Btn {
-                        label: "1920×1080";
-                        kind: 2;
-                        active: root.game-res-modal-mode == 1;
-                        width: 110px;
-                        height: 28px;
-                        clicked => { root.game-res-modal-mode = 1; }
-                    }
-                    Btn {
-                        label: "1440×1080 (4:3)";
-                        kind: 2;
-                        active: root.game-res-modal-mode == 3;
-                        width: 140px;
-                        height: 28px;
-                        clicked => { root.game-res-modal-mode = 3; }
-                    }
-                }
-
-                HorizontalLayout {
-                    spacing: 6px;
-                    Btn {
-                        label: "1280×720";
-                        kind: 2;
-                        active: root.game-res-modal-mode == 4;
-                        width: 110px;
-                        height: 28px;
-                        clicked => { root.game-res-modal-mode = 4; }
-                    }
-                    Btn {
-                        label: "1024×768 (4:3)";
-                        kind: 2;
-                        active: root.game-res-modal-mode == 5;
-                        width: 130px;
-                        height: 28px;
-                        clicked => { root.game-res-modal-mode = 5; }
-                    }
-                    Btn {
-                        label: "Своё W×H";
-                        kind: 2;
-                        active: root.game-res-modal-mode == 6;
-                        width: 110px;
-                        height: 28px;
-                        clicked => { root.game-res-modal-mode = 6; }
-                    }
-                }
-
-                if root.game-res-modal-mode == 6 : HorizontalLayout {
-                    spacing: 8px;
-                    alignment: start;
-
-                    Text {
-                        text: "Ширина:";
-                        font-size: 12px;
-                        color: Theme.text-secondary;
-                        vertical-alignment: center;
-                    }
-                    m-res-w := TextField {
-                        width: 80px;
-                        height: 28px;
-                        text: root.game-res-modal-w;
-                        edited => { root.game-res-modal-w = self.text; }
-                    }
-                    Text {
-                        text: "×";
-                        font-size: 13px;
-                        color: Theme.text-secondary;
-                        vertical-alignment: center;
-                    }
-                    Text {
-                        text: "Высота:";
-                        font-size: 12px;
-                        color: Theme.text-secondary;
-                        vertical-alignment: center;
-                    }
-                    m-res-h := TextField {
-                        width: 80px;
-                        height: 28px;
-                        text: root.game-res-modal-h;
-                        edited => { root.game-res-modal-h = self.text; }
-                    }
-                }
-
-                Rectangle { vertical-stretch: 1; }
-
-                HorizontalLayout {
-                    spacing: 10px;
-                    alignment: end;
-
-                    Btn {
-                        label: "Отмена";
-                        kind: 2;
-                        width: 90px;
-                        height: 32px;
-                        clicked => { root.game-res-modal-close(); }
-                    }
-
-                    Btn {
-                        label: "Сохранить";
-                        kind: 0;
-                        width: 110px;
-                        height: 32px;
-                        clicked => {
-                            root.game-res-modal-save(
-                                root.game-res-modal-place,
-                                root.game-res-modal-mode,
-                                root.game-res-modal-w.to-float(),
-                                root.game-res-modal-h.to-float()
-                            );
-                        }
                     }
                 }
             }

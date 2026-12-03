@@ -7,7 +7,7 @@ import { T } from "../i18n.slint";
 import { Snd } from "../snd.slint";
 import { PageFade, Btn, TextField, ProgressBar, StatusDot } from "../widgets.slint";
 import { PlaceRow } from "../models.slint";
-import { IconGamepad, IconLightning, IconSliders, IconWrench } from "../icons.slint";
+import { IconGamepad, IconLightning, IconSliders, IconWrench, IconCross, IconRefresh } from "../icons.slint";
 
 export component HomePage inherits PageFade {
     in-out property <string> status-text;
@@ -38,6 +38,12 @@ export component HomePage inherits PageFade {
     in-out property <int> play-days-max: 60;
     /// Строка живой сессии («в игре … · место …»), "" — скрыто.
     in-out property <string> session-text;
+    /// Предложение зайти на последний сервер.
+    in-out property <bool> last-server-visible: false;
+    in-out property <string> last-server-title: "";
+    in-out property <string> last-server-meta: "";
+    in-out property <image> last-server-icon;
+    in-out property <bool> last-server-has-icon: false;
     /// Windows-only кнопка «Вставить».
     in-out property <bool> share: true;
 
@@ -48,6 +54,8 @@ export component HomePage inherits PageFade {
     callback link-go(string);
     callback link-paste();
     callback link-changed();
+    callback rejoin-last-server();
+    callback dismiss-last-server();
 
     flick := Flickable {
         width: 100%;
@@ -316,6 +324,133 @@ export component HomePage inherits PageFade {
                                     font-size: 12px;
                                     color: Theme.text-secondary;
                                     horizontal-alignment: center;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 1.5. ПОСЛЕДНИЙ СЕРВЕР (предложение вернуться после вылета/выхода)
+            if root.last-server-visible && !root.busy : Rectangle {
+                background: #12141C;
+                border-radius: 14px;
+                border-width: 1px;
+                border-color: Theme.border-accent;
+
+                HorizontalLayout {
+                    padding-top: 10px;
+                    padding-bottom: 10px;
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    spacing: 12px;
+                    alignment: center;
+
+                    // Иконка плейса или акцентный бейдж сервера
+                    Rectangle {
+                        width: 40px;
+                        height: 40px;
+                        border-radius: 10px;
+                        background: Theme.surface-2;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        clip: true;
+
+                        if root.last-server-has-icon : Image {
+                            width: 100%;
+                            height: 100%;
+                            source: root.last-server-icon;
+                            image-fit: cover;
+                        }
+
+                        if !root.last-server-has-icon : IconRefresh {
+                            width: 18px;
+                            height: 18px;
+                            c: Theme.accent;
+                            x: (parent.width - 18px) / 2;
+                            y: (parent.height - 18px) / 2;
+                        }
+                    }
+
+                    // Название места, регион и оставшееся время
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        alignment: center;
+
+                        HorizontalLayout {
+                            spacing: 8px;
+
+                            Text {
+                                text: T.home_last_server;
+                                font-size: 11px;
+                                font-weight: 600;
+                                color: Theme.accent;
+                                vertical-alignment: center;
+                            }
+
+                            if root.last-server-meta != "" : Text {
+                                text: "· " + root.last-server-meta;
+                                font-family: Theme.font-mono;
+                                font-size: 11px;
+                                color: Theme.text-muted;
+                                vertical-alignment: center;
+                                overflow: elide;
+                                horizontal-stretch: 1;
+                            }
+                        }
+
+                        Text {
+                            text: root.last-server-title;
+                            font-size: 13px;
+                            font-weight: 600;
+                            color: Theme.text-primary;
+                            overflow: elide;
+                        }
+                    }
+
+                    // Кнопка «Вернуться» + крестик скрытия
+                    HorizontalLayout {
+                        horizontal-stretch: 0;
+                        spacing: 8px;
+                        alignment: center;
+
+                        Btn {
+                            label: T.home_last_server_join;
+                            kind: 0;
+                            height: 34px;
+                            pad-x: 16px;
+                            clicked => { root.rejoin-last-server(); }
+                        }
+
+                        Rectangle {
+                            width: 30px;
+                            height: 30px;
+                            y: (parent.height - 30px) / 2;
+                            border-radius: 15px;
+                            background: ls-close-touch.has-hover ? #FFFFFF14 : #FFFFFF08;
+                            border-width: 1px;
+                            border-color: ls-close-touch.has-hover ? Theme.border-hover : Theme.border;
+                            animate background, border-color { duration: Theme.t-fast; }
+
+                            IconCross {
+                                width: 12px;
+                                height: 12px;
+                                c: ls-close-touch.has-hover ? Theme.text-primary : Theme.text-secondary;
+                                x: (parent.width - 12px) / 2;
+                                y: (parent.height - 12px) / 2;
+                            }
+
+                            ls-close-touch := TouchArea {
+                                width: 100%;
+                                height: 100%;
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    Snd.play(0);
+                                    root.dismiss-last-server();
+                                }
+                                Tooltip {
+                                    text: @markdown("\{T.home_last_server_dismiss}");
                                 }
                             }
                         }

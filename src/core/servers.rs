@@ -7,7 +7,7 @@ use std::net::{TcpStream, ToSocketAddrs};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 const UA: &str = "ByteStrap/1.0 (+https://github.com/mesorg-dev/ByteStrap)";
 
@@ -313,14 +313,6 @@ pub async fn resolve_ip_location(ip: &str) -> (String, String) {
     fallback
 }
 
-pub fn resolve_ip_region(ip: &str) -> (String, String) {
-    if let Some(cached) = get_cached_location(ip) {
-        cached
-    } else {
-        fallback_ip_location(ip)
-    }
-}
-
 /// Загрузить список публичных серверов места (лимит Roblox — 100).
 pub async fn fetch(place_id: u64) -> anyhow::Result<Vec<ServerInfo>> {
     let client = reqwest::Client::builder()
@@ -377,6 +369,66 @@ pub fn best(list: &[ServerInfo]) -> Option<&ServerInfo> {
 /// Ссылка `roblox://` для захода в конкретный сервер (без аккаунта).
 pub fn server_uri(place_id: u64, job_id: &str) -> String {
     format!("roblox://placeId={place_id}&gameInstanceId={job_id}")
+}
+
+/// Последний игровой сервер Roblox, к которому подключался пользователь.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct LastServer {
+    pub place_id: u64,
+    pub job_id: String,
+    pub place_name: String,
+    pub region: String,
+    /// Unix-время (секунды), когда пользователь последний раз был на этом сервере.
+    pub last_seen_unix: u64,
+    /// Пользователь вручную скрыл предложение на главной странице.
+    pub dismissed: bool,
+}
+
+impl LastServer {
+    pub fn file(base: &std::path::Path) -> std::path::PathBuf {
+        base.join("last_server.json")
+    }
+
+    pub fn load(base: &std::path::Path) -> Option<Self> {
+        let s = std::fs::read_to_string(Self::file(base)).ok()?;
+        let ls: Self = serde_json::from_str(&s).ok()?;
+        if ls.place_id == 0 || ls.job_id.is_empty() {
+            return None;
+        }
+        Some(ls)
+    }
+
+    pub fn save(&self, base: &std::path::Path) {
+        let path = Self::file(base);
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        if let Ok(s) = serde_json::to_string_pretty(self) {
+            let _ = std::fs::write(path, s);
+        }
+    }
+
+    /// Сколько секунд осталось до истечения (`None` — без ограничения по времени).
+    pub fn remaining_secs(&self, ttl_mins: u32, now: u64) -> Option<u64> {
+        if ttl_mins == 0 {
+            return None;
+        }
+        let ttl_secs = (ttl_mins as u64).saturating_mul(60);
+        let elapsed = now.saturating_sub(self.last_seen_unix);
+        Some(ttl_secs.saturating_sub(elapsed))
+    }
+
+    /// Нужно ли показывать предложение входа на этот сервер.
+    pub fn is_active(&self, enabled: bool, ttl_mins: u32, now: u64) -> bool {
+        if !enabled || self.dismissed || self.place_id == 0 || self.job_id.is_empty() {
+            return false;
+        }
+        match self.remaining_secs(ttl_mins, now) {
+            None => true,
+            Some(rem) => rem > 0,
+        }
+    }
 }
 
 fn is_valid_ipv4(ip: &str) -> bool {
@@ -653,5 +705,37 @@ mod tests {
         // Внутренний IP не должен считаться сервером
         let line_internal = "Connecting to 10.206.10.207:60718";
         assert_eq!(find_server_ip(line_internal), None);
+    }
+
+    #[test]
+    fn test_last_server_ttl_and_roundtrip() {
+        let dir = tempfile::tempdir().unwrap();
+        let ls = LastServer {
+            place_id: 2753915549,
+            job_id: "9dd028d3-91f1-4d49-9c9b-ec2429d338ab".into(),
+            place_name: "Blox Fruits".into(),
+            region: "🇩🇪 Германия".into(),
+            last_seen_unix: 10_000,
+            dismissed: false,
+        };
+        ls.save(dir.path());
+        let loaded = LastServer::load(dir.path()).unwrap();
+        assert_eq!(loaded, ls);
+
+        // По умолчанию 120 мин = 7200 сек
+        assert!(loaded.is_active(true, 120, 10_000));
+        assert!(loaded.is_active(true, 120, 17_199));
+        assert!(!loaded.is_active(true, 120, 17_200));
+        assert_eq!(loaded.remaining_secs(120, 13_600), Some(3600));
+
+        // 0 = без ограничения по времени
+        assert!(loaded.is_active(true, 0, 999_999));
+        assert_eq!(loaded.remaining_secs(0, 999_999), None);
+
+        // Выключено или скрыто
+        assert!(!loaded.is_active(false, 120, 10_000));
+        let mut dismissed = loaded.clone();
+        dismissed.dismissed = true;
+        assert!(!dismissed.is_active(true, 120, 10_000));
     }
 }

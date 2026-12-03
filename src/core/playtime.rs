@@ -163,6 +163,8 @@ pub enum SessionEvent {
         place_name: Option<String>,
         /// IP и порт игрового сервера (если найден в логе).
         server: Option<(String, u16)>,
+        /// JobId (GUID) текущего сервера из лога Roblox.
+        job_id: Option<String>,
     },
     /// Процесс завершён: итог и разбивка по местам (id, name, secs).
     End {
@@ -176,6 +178,7 @@ pub fn watch_session(tx: Sender<SessionEvent>) {
     let start = Instant::now();
     let mut place: Option<String> = None;
     let mut server: Option<(String, u16)> = None;
+    let mut job_id: Option<String> = None;
     let mut per_place: BTreeMap<String, u64> = BTreeMap::new();
     let mut names: BTreeMap<String, String> = BTreeMap::new();
     let mut log_offset: u64 = 0;
@@ -218,19 +221,25 @@ pub fn watch_session(tx: Sender<SessionEvent>) {
         }
 
         if let Some(p) = &log_path {
-            let (found_place, found_server) = scan_log_events(p, &mut log_offset);
+            let (found_place, found_server, found_job) = scan_log_events(p, &mut log_offset);
             if let Some(id) = found_place {
-                if place.as_deref() != Some(id.as_str()) && !names.contains_key(&id) {
-                    let rt = tokio::runtime::Builder::new_current_thread()
-                        .enable_all()
-                        .build();
-                    if let Ok(rt) = rt {
-                        if let Some(n) = rt.block_on(fetch_place_name(&id)) {
-                            names.insert(id.clone(), n);
+                if place.as_deref() != Some(id.as_str()) {
+                    job_id = None;
+                    if !names.contains_key(&id) {
+                        let rt = tokio::runtime::Builder::new_current_thread()
+                            .enable_all()
+                            .build();
+                        if let Ok(rt) = rt {
+                            if let Some(n) = rt.block_on(fetch_place_name(&id)) {
+                                names.insert(id.clone(), n);
+                            }
                         }
                     }
                 }
                 place = Some(id);
+            }
+            if let Some(jid) = found_job {
+                job_id = Some(jid);
             }
             if let Some(s) = found_server {
                 server = Some(s);
@@ -245,6 +254,7 @@ pub fn watch_session(tx: Sender<SessionEvent>) {
             place: place.clone(),
             place_name: place.as_ref().and_then(|id| names.get(id)).cloned(),
             server: server.clone(),
+            job_id: job_id.clone(),
         });
     }
 
@@ -323,46 +333,139 @@ pub(crate) fn newest_log() -> Option<PathBuf> {
     best.map(|(_, p)| p)
 }
 
-/// Читает новые байты лога и возвращает (placeId, serverIp:port).
-fn scan_log_events(path: &Path, offset: &mut u64) -> (Option<String>, Option<(String, u16)>) {
+/// Читает новые байты лога и возвращает (placeId, serverIp:port, jobId).
+fn scan_log_events(
+    path: &Path,
+    offset: &mut u64,
+) -> (Option<String>, Option<(String, u16)>, Option<String>) {
     use std::io::{Read, Seek, SeekFrom};
 
     let mut f = match std::fs::File::open(path) {
         Ok(f) => f,
-        Err(_) => return (None, None),
+        Err(_) => return (None, None, None),
     };
     let len = match f.metadata() {
         Ok(m) => m.len(),
-        Err(_) => return (None, None),
+        Err(_) => return (None, None, None),
     };
     if len < *offset {
         // лог перекатился
         *offset = 0;
     }
     if len == *offset {
-        return (None, None);
+        return (None, None, None);
     }
     if f.seek(SeekFrom::Start(*offset)).is_err() {
-        return (None, None);
+        return (None, None, None);
     }
     let mut buf = Vec::new();
     if f.take(len - *offset).read_to_end(&mut buf).is_err() {
-        return (None, None);
+        return (None, None, None);
     }
     *offset = len;
 
     let text = String::from_utf8_lossy(&buf);
     let mut found_place = None;
     let mut found_server = None;
+    let mut found_job = None;
     for line in text.lines() {
-        if let Some(id) = find_place_id(line) {
-            found_place = Some(id);
+        if let Some((pid, jid)) = find_joining_game(line) {
+            found_place = Some(pid);
+            found_job = Some(jid);
+        } else {
+            if let Some(id) = find_place_id(line) {
+                if found_place.as_deref() != Some(id.as_str()) {
+                    found_job = None;
+                }
+                found_place = Some(id);
+            }
+            if let Some(jid) = find_job_id(line) {
+                found_job = Some(jid);
+            }
         }
         if let Some(s) = crate::core::servers::find_server_ip(line) {
             found_server = Some(s);
         }
     }
-    (found_place, found_server)
+    (found_place, found_server, found_job)
+}
+
+fn is_uuid(s: &str) -> bool {
+    let b = s.as_bytes();
+    if b.len() != 36 {
+        return false;
+    }
+    for (i, &c) in b.iter().enumerate() {
+        if matches!(i, 8 | 13 | 18 | 23) {
+            if c != b'-' {
+                return false;
+            }
+        } else if !c.is_ascii_hexdigit() {
+            return false;
+        }
+    }
+    b.iter().any(|&c| c != b'0' && c != b'-')
+}
+
+/// `! Joining game '<jobId>' place <placeId> at …` → `Some((place_id, job_id))`.
+pub fn find_joining_game(line: &str) -> Option<(String, String)> {
+    let lower = line.to_ascii_lowercase();
+    let idx = lower.find("joining game '")?;
+    let after_quote = &line[idx + 14..];
+    if after_quote.len() < 37 || after_quote.as_bytes()[36] != b'\'' {
+        return None;
+    }
+    let job_id = &after_quote[..36];
+    if !is_uuid(job_id) {
+        return None;
+    }
+    let rest = after_quote[37..].trim_start();
+    let rest_lower = rest.to_ascii_lowercase();
+    let after_place = rest_lower.strip_prefix("place")?;
+    if !after_place.starts_with(char::is_whitespace) {
+        return None;
+    }
+    let digits: String = after_place
+        .trim_start()
+        .chars()
+        .take_while(|c| c.is_ascii_digit())
+        .collect();
+    if digits.is_empty() {
+        return None;
+    }
+    Some((digits, job_id.to_ascii_lowercase()))
+}
+
+/// Поиск JobId (UUID сервера) в строке лога (`gameInstanceId=…`, `"jobId":"…"`).
+pub fn find_job_id(line: &str) -> Option<String> {
+    if let Some((_, jid)) = find_joining_game(line) {
+        return Some(jid);
+    }
+    let lower = line.to_ascii_lowercase();
+    for needle in ["gameinstanceid=", "\"jobid\""] {
+        let mut offset = 0usize;
+        while let Some(pos) = lower[offset..].find(needle) {
+            let mut rest = &line[offset + pos + needle.len()..];
+            if needle == "\"jobid\"" {
+                rest = rest.trim_start();
+                if let Some(after_colon) = rest.strip_prefix(':') {
+                    rest = after_colon.trim_start();
+                } else {
+                    offset = offset + pos + needle.len();
+                    continue;
+                }
+            }
+            rest = rest.trim_start_matches(['"', '\'']);
+            if rest.len() >= 36 {
+                let candidate = &rest[..36];
+                if is_uuid(candidate) {
+                    return Some(candidate.to_ascii_lowercase());
+                }
+            }
+            offset = offset + pos + needle.len();
+        }
+    }
+    None
 }
 
 /// `placeId=123…` / `"placeId":123` / `PlaceId: 123` → Some(id).
@@ -441,6 +544,28 @@ mod tests {
         );
         assert_eq!(find_place_id("no ids here"), None);
         assert_eq!(find_place_id("placeId=x"), None);
+    }
+
+    #[test]
+    fn joining_game_and_job_id_parsing() {
+        let line = "2026-01-19T16:35:23Z [FLog::Output] ! Joining game '9dd028d3-91f1-4d49-9c9b-ec2429d338ab' place 2753915549 at 128.116.127.33";
+        assert_eq!(
+            find_joining_game(line),
+            Some((
+                "2753915549".to_string(),
+                "9dd028d3-91f1-4d49-9c9b-ec2429d338ab".to_string()
+            ))
+        );
+        assert_eq!(
+            find_job_id("roblox://placeId=123&gameInstanceId=9DD028D3-91F1-4D49-9C9B-EC2429D338AB").as_deref(),
+            Some("9dd028d3-91f1-4d49-9c9b-ec2429d338ab")
+        );
+        assert_eq!(
+            find_job_id(r#"{"jobId":"11111111-2222-3333-4444-555555555555"}"#).as_deref(),
+            Some("11111111-2222-3333-4444-555555555555")
+        );
+        assert_eq!(find_job_id("gameInstanceId=00000000-0000-0000-0000-000000000000"), None);
+        assert_eq!(find_joining_game("! Joining game 'not-a-uuid' place 123 at 1.2.3.4"), None);
     }
 
     #[test]

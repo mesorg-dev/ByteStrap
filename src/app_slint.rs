@@ -39,6 +39,7 @@ pub struct StartupData {
     pub places: Places,
     pub deeplink_ok: Option<bool>,
     pub screenshots: Vec<screenshots::ScreenshotItem>,
+    pub last_server: Option<servers::LastServer>,
 }
 
 pub enum AsyncEvent {
@@ -61,8 +62,6 @@ pub enum AsyncEvent {
     PlaceName((u64, Option<String>)),
     /// Список серверов места: (placeId, результат).
     Servers((u64, Result<Vec<servers::ServerInfo>, String>)),
-    /// Пинг активного сервера Roblox.
-    ActiveServerPing(u32),
     /// Геолокация активного сервера: страна, флаг, город, пинг.
     ActiveServerResolved {
         ip: String,
@@ -252,6 +251,11 @@ struct HomeSnapshot {
     active_ping: Option<u32>,
     today_key: String,
     days: Vec<i32>,
+    last_server_visible: bool,
+    last_server_title: String,
+    last_server_meta: String,
+    last_server_place_id: u64,
+    last_server_has_icon: bool,
 }
 
 struct Ctx {
@@ -311,6 +315,9 @@ struct Ctx {
     session_secs: u64,
     session_place: Option<String>,
     session_display: Option<String>,
+    session_job_id: Option<String>,
+    last_server: Option<servers::LastServer>,
+    last_server_icon_cache: RefCell<Option<(u64, Option<slint::Image>)>>,
     /// Окно спрятано в трей на время игры (вернуть после выхода из Roblox).
     hidden_for_game: bool,
     /// Окно сейчас скрыто в трей (не гоняем UI-биндинги на каждом тике).
@@ -601,22 +608,6 @@ impl Ctx {
         None
     }
 
-    /// JobId сервера из ввода (для захода в конкретный сервер).
-    #[allow(dead_code)]
-    fn parse_job(input: &str) -> Option<String> {
-        let t = input.trim();
-        let url = roblox_link::parse_arg(t)?;
-        let after = url
-            .split("gameInstanceId=")
-            .nth(1)
-            .or_else(|| url.split("jobId=").nth(1))?;
-        let job: String = after
-            .chars()
-            .take_while(|c| *c == '-' || c.is_ascii_alphanumeric())
-            .collect();
-        (!job.is_empty()).then_some(job)
-    }
-
     /// Кнопка «Играть» на Games: разобрать ввод, запомнить место и запустить.
     fn games_go(&mut self, input: &str) {
         let Some(id) = Self::parse_place(input) else {
@@ -762,17 +753,23 @@ impl Ctx {
         });
     }
 
-    /// Проверка и фоновая загрузка иконок для топ-плейсов.
+    /// Проверка и фоновая загрузка иконок для топ-плейсов и последнего сервера.
     fn check_fetch_place_icons(&mut self) {
         if self.icons_loading {
             return;
         }
         let top = self.playtime.top(4);
-        let missing: Vec<String> = top
+        let mut missing: Vec<String> = top
             .iter()
             .filter(|(id, _)| places::get_cached_place_icon_path(id).is_none())
             .map(|(id, _)| id.clone())
             .collect();
+        if let Some(ls) = &self.last_server {
+            let pid = ls.place_id.to_string();
+            if !missing.contains(&pid) && places::get_cached_place_icon_path(&pid).is_none() {
+                missing.push(pid);
+            }
+        }
         if missing.is_empty() {
             return;
         }
@@ -1346,6 +1343,7 @@ impl Ctx {
         self.session_secs = 0;
         self.session_place = None;
         self.session_display = None;
+        self.session_job_id = None;
         // Anti-AFK: имитируем активность, пока играет клиент.
         if self.config.anti_afk {
             self.anti_afk = Some(crate::core::antiafk::start());
@@ -1501,6 +1499,9 @@ impl Ctx {
                     }
                     self.deeplink_ok = data.deeplink_ok;
                     self.screenshots = data.screenshots;
+                    if self.last_server.is_none() {
+                        self.last_server = data.last_server;
+                    }
                     self.last_top_places_key.borrow_mut().clear();
 
                     if self.config.discord_rp && !self.session_active {
@@ -1716,6 +1717,13 @@ impl Ctx {
                     if let Some(name) = name {
                         if !name.is_empty() {
                             self.places.set_name(id, &name, &self.config.base());
+                            if let Some(ls) = &mut self.last_server {
+                                if ls.place_id == id && ls.place_name.is_empty() {
+                                    ls.place_name = name;
+                                    ls.save(&self.config.base());
+                                    self.home_dirty = true;
+                                }
+                            }
                             self.games_dirty = true;
                         }
                     }
@@ -1760,6 +1768,16 @@ impl Ctx {
                                 srv.ping_ms = ping_ms;
                             }
                         }
+                        if let Some(ls) = &mut self.last_server {
+                            if self.session_job_id.as_deref() == Some(ls.job_id.as_str())
+                                && !region.is_empty()
+                                && !region.starts_with("Определение")
+                                && ls.region != region
+                            {
+                                ls.region = region.clone();
+                                ls.save(&self.config.base());
+                            }
+                        }
                         if let Some(ui) = self.weak.upgrade() {
                             self.push_games(&ui);
                             self.push_home(&ui);
@@ -1796,18 +1814,6 @@ impl Ctx {
                         }
                     }
                 }
-                AsyncEvent::ActiveServerPing(p) => {
-                    if let Some(srv) = &mut self.active_server {
-                        srv.ping_ms = Some(p);
-                    }
-                    self.home_dirty = true;
-                    self.games_dirty = true;
-                    if let Some(ui) = self.weak.upgrade() {
-                        self.push_games(&ui);
-                        self.push_home(&ui);
-                    }
-                    self.tray_tooltip();
-                }
                 AsyncEvent::RegionPings(pings) => {
                     self.region_pings = pings;
                     self.ping_busy = false;
@@ -1819,11 +1825,13 @@ impl Ctx {
                 AsyncEvent::PlaceIconsLoaded => {
                     self.icons_loading = false;
                     self.place_icon_cache.borrow_mut().clear();
+                    *self.last_server_icon_cache.borrow_mut() = None;
                     self.last_top_places_key.borrow_mut().clear();
                     self.home_dirty = true;
                     self.games_dirty = true;
                     if let Some(ui) = self.weak.upgrade() {
                         self.push_top_places(&ui);
+                        self.push_home(&ui);
                     }
                 }
                 AsyncEvent::Session(ev) => match ev {
@@ -1832,15 +1840,84 @@ impl Ctx {
                         place,
                         place_name,
                         server,
+                        job_id,
                     } => {
                         self.session_secs = secs;
                         self.tray_tooltip();
                         // Discord RP и плашка: имя места (fallback — id).
-                        self.session_display = place_name.or_else(|| place.clone());
+                        self.session_display = place_name.clone().or_else(|| place.clone());
                         if self.config.discord_rp {
                             self.push_discord(secs);
                         }
-                        self.session_place = place;
+                        self.session_place = place.clone();
+                        self.session_job_id = job_id.clone();
+
+                        if let (Some(pid_str), Some(jid)) = (&place, &job_id) {
+                            if let Ok(pid) = pid_str.parse::<u64>() {
+                                let now = playtime::now_unix();
+                                let base = self.config.base();
+                                let resolved_name = place_name
+                                    .clone()
+                                    .filter(|n| !n.is_empty() && n != pid_str)
+                                    .or_else(|| {
+                                        self.places
+                                            .items
+                                            .iter()
+                                            .find(|e| e.id == pid && !e.name.is_empty())
+                                            .map(|e| e.name.clone())
+                                    })
+                                    .or_else(|| {
+                                        self.playtime
+                                            .places
+                                            .get(pid_str)
+                                            .filter(|e| !e.name.is_empty())
+                                            .map(|e| e.name.clone())
+                                    })
+                                    .unwrap_or_default();
+                                let resolved_region = self
+                                    .active_server
+                                    .as_ref()
+                                    .map(|s| s.region.clone())
+                                    .filter(|r| !r.is_empty() && !r.starts_with("Определение"))
+                                    .unwrap_or_default();
+
+                                let is_new = match &self.last_server {
+                                    Some(ls) => ls.place_id != pid || ls.job_id != *jid,
+                                    None => true,
+                                };
+                                if is_new {
+                                    let ls = servers::LastServer {
+                                        place_id: pid,
+                                        job_id: jid.clone(),
+                                        place_name: resolved_name,
+                                        region: resolved_region,
+                                        last_seen_unix: now,
+                                        dismissed: false,
+                                    };
+                                    ls.save(&base);
+                                    self.last_server = Some(ls);
+                                    self.home_dirty = true;
+                                    self.check_fetch_place_icons();
+                                } else if let Some(ls) = &mut self.last_server {
+                                    let mut changed = false;
+                                    if ls.place_name.is_empty() && !resolved_name.is_empty() {
+                                        ls.place_name = resolved_name;
+                                        changed = true;
+                                    }
+                                    if ls.region.is_empty() && !resolved_region.is_empty() {
+                                        ls.region = resolved_region;
+                                        changed = true;
+                                    }
+                                    if changed || now.saturating_sub(ls.last_seen_unix) >= 15 {
+                                        ls.last_seen_unix = now;
+                                        ls.save(&base);
+                                        if changed {
+                                            self.home_dirty = true;
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         if let Some((ip, port)) = server {
                             if self.active_server_ip.as_deref() != Some(&ip) {
                                 self.active_server_ip = Some(ip.clone());
@@ -1879,12 +1956,23 @@ impl Ctx {
                         }
                     }
                     SessionEvent::End { total, places } => {
+                        let had_session = self.session_place.is_some()
+                            || self.session_job_id.is_some()
+                            || total > 0;
                         self.session_active = false;
                         self.session_secs = 0;
                         self.session_place = None;
                         self.session_display = None;
+                        self.session_job_id = None;
                         self.active_server = None;
                         self.active_server_ip = None;
+                        if had_session {
+                            if let Some(ls) = &mut self.last_server {
+                                ls.last_seen_unix = playtime::now_unix();
+                                ls.dismissed = false;
+                                ls.save(&self.config.base());
+                            }
+                        }
                         // Anti-AFK больше не нужен.
                         if self.anti_afk.take().is_some() {
                             logger::info("Anti-AFK остановлен");
@@ -2906,6 +2994,85 @@ impl Ctx {
             }
         }
 
+        let in_same_server = self.session_active
+            && self.session_job_id.as_deref()
+                == self.last_server.as_ref().map(|ls| ls.job_id.as_str());
+        let active_ls = self.last_server.as_ref().filter(|ls| {
+            !in_same_server
+                && ls.is_active(
+                    self.config.last_server_prompt,
+                    self.config.last_server_ttl_mins,
+                    now,
+                )
+        });
+        let (ls_visible, ls_title, ls_meta, ls_place_id, ls_icon) = if let Some(ls) = active_ls {
+            let place_label = if !ls.place_name.is_empty() {
+                ls.place_name.clone()
+            } else if let Some(p) = self
+                .places
+                .items
+                .iter()
+                .find(|e| e.id == ls.place_id && !e.name.is_empty())
+            {
+                p.name.clone()
+            } else if let Some(pe) = self
+                .playtime
+                .places
+                .get(&ls.place_id.to_string())
+                .filter(|e| !e.name.is_empty())
+            {
+                pe.name.clone()
+            } else {
+                format!("Place {}", ls.place_id)
+            };
+            let title = if !ls.region.is_empty() && !ls.region.starts_with("Определение") {
+                format!("{place_label} • {}", ls.region)
+            } else {
+                place_label
+            };
+            let meta = match ls.remaining_secs(self.config.last_server_ttl_mins, now) {
+                None => tr(lang, "Home_LastServerForever").to_string(),
+                Some(rem) => {
+                    let mins = rem / 60;
+                    if mins >= 60 {
+                        let h = mins / 60;
+                        let m = mins % 60;
+                        fmt(
+                            lang,
+                            "Home_LastServerRemHm",
+                            &[&h.to_string(), &m.to_string()],
+                        )
+                    } else if mins >= 1 {
+                        fmt(lang, "Home_LastServerRemM", &[&mins.to_string()])
+                    } else {
+                        tr(lang, "Home_LastServerRemLessM").to_string()
+                    }
+                }
+            };
+            let icon = {
+                let mut cache = self.last_server_icon_cache.borrow_mut();
+                if let Some((cached_pid, cached_img)) = cache.as_ref() {
+                    if *cached_pid == ls.place_id {
+                        cached_img.clone()
+                    } else {
+                        let loaded = places::get_cached_place_icon_path(&ls.place_id.to_string())
+                            .and_then(|path| slint::Image::load_from_path(&path).ok());
+                        *cache = Some((ls.place_id, loaded.clone()));
+                        loaded
+                    }
+                } else {
+                    let loaded = places::get_cached_place_icon_path(&ls.place_id.to_string())
+                        .and_then(|path| slint::Image::load_from_path(&path).ok());
+                    *cache = Some((ls.place_id, loaded.clone()));
+                    loaded
+                }
+            };
+            (true, title, meta, ls.place_id, icon)
+        } else {
+            (false, String::new(), String::new(), 0, None)
+        };
+        let ls_has_icon = ls_icon.is_some();
+
         let snap = HomeSnapshot {
             lang,
             busy,
@@ -2927,6 +3094,11 @@ impl Ctx {
             active_ping: self.active_server.as_ref().and_then(|s| s.ping_ms),
             today_key,
             days: days.clone(),
+            last_server_visible: ls_visible,
+            last_server_title: ls_title.clone(),
+            last_server_meta: ls_meta.clone(),
+            last_server_place_id: ls_place_id,
+            last_server_has_icon: ls_has_icon,
         };
 
         if self.last_home_snapshot.borrow().as_ref() == Some(&snap) {
@@ -3036,6 +3208,11 @@ impl Ctx {
             String::new()
         };
         ui.set_session_text(session_text.as_str().into());
+        ui.set_last_server_visible(ls_visible);
+        ui.set_last_server_title(ls_title.as_str().into());
+        ui.set_last_server_meta(ls_meta.as_str().into());
+        ui.set_last_server_has_icon(ls_has_icon);
+        ui.set_last_server_icon(ls_icon.unwrap_or_default());
 
         ui.set_play_days(ModelRc::new(VecModel::from(days)));
         ui.set_play_labels(ModelRc::new(VecModel::from(labels)));
@@ -3098,60 +3275,21 @@ impl Ctx {
         ui.set_top_places(ModelRc::new(VecModel::from(rows_meta)));
     }
 
-    fn game_res_modal_save(&mut self, place_id: &str, mode: i32, w: i32, h: i32) {
-        let pid: u64 = place_id.parse().unwrap_or(0);
-        if pid == 0 { return; }
-        let (final_w, final_h) = match mode {
-            1 => (1920, 1080),
-            2 => (1600, 900),
-            3 => (1440, 1080),
-            4 => (1280, 720),
-            5 => (1024, 768),
-            6 => (w.max(320) as u32, h.max(240) as u32),
-            _ => (0, 0),
-        };
-        self.places.set_resolution(pid, final_w, final_h, &self.config.base());
-        self.places.save(&self.config.base());
-        if let Some(ui) = self.weak.upgrade() {
-            ui.set_game_res_modal_open(false);
-        }
-    }
-
-    fn game_res_modal_close(&mut self) {
-        if let Some(ui) = self.weak.upgrade() {
-            ui.set_game_res_modal_open(false);
-        }
-    }
-
     fn apply_theme(&mut self) {
         if let Some(ui) = self.weak.upgrade() {
             apply_theme(&ui, &self.config, &mut self.gif_timer);
         }
     }
 
-    fn apply_game_geometry(&self, place_id: Option<u64>) {
-        let place_override = place_id.and_then(|id| {
-            self.places.items.iter().find(|p| p.id == id).and_then(|p| {
-                if p.custom_w > 0 && p.custom_h > 0 {
-                    Some((p.custom_w, p.custom_h))
-                } else {
-                    None
-                }
-            })
-        });
-
-        let (target_w, target_h) = if let Some((w, h)) = place_override {
-            (Some(w), Some(h))
-        } else {
-            match self.config.game_res_mode {
-                1 => (Some(1920), Some(1080)),
-                2 => (Some(1600), Some(900)),
-                3 => (Some(1440), Some(1080)),
-                4 => (Some(1280), Some(720)),
-                5 => (Some(1024), Some(768)),
-                6 => (Some(self.config.game_res_w), Some(self.config.game_res_h)),
-                _ => (None, None),
-            }
+    fn apply_game_geometry(&self, _place_id: Option<u64>) {
+        let (target_w, target_h) = match self.config.game_res_mode {
+            1 => (Some(1920), Some(1080)),
+            2 => (Some(1600), Some(900)),
+            3 => (Some(1440), Some(1080)),
+            4 => (Some(1280), Some(720)),
+            5 => (Some(1024), Some(768)),
+            6 => (Some(self.config.game_res_w), Some(self.config.game_res_h)),
+            _ => (None, None),
         };
 
         crate::core::window_mgr::apply_geometry(target_w, target_h, self.config.center_game);
@@ -3244,6 +3382,8 @@ impl Ctx {
         ui.set_set_auto_clean(self.config.auto_clean);
         ui.set_set_show_logs(self.config.show_logs);
         ui.set_set_notify_server(self.config.notify_server);
+        ui.set_set_last_server_prompt(self.config.last_server_prompt);
+        ui.set_set_last_server_ttl(self.config.last_server_ttl_mins as i32);
         ui.set_set_discord_rp(self.config.discord_rp);
         ui.set_set_rp_place(self.config.discord_rp_place);
         ui.set_set_rp_time(self.config.discord_rp_time);
@@ -3984,10 +4124,6 @@ fn winit_restore(ui: &AppWindow) {
     });
 }
 
-#[cfg(not(windows))]
-#[allow(dead_code)]
-fn winit_restore(_ui: &AppWindow) {}
-
 #[cfg(windows)]
 fn winit_toggle_max(ui: &AppWindow) {
     let _ = ui.window().with_winit_window(|x| {
@@ -4168,6 +4304,9 @@ fn apply_i18n(ui: &AppWindow, lang: Lang) {
     t.set_home_link_paste(tr(lang, "Home_LinkPaste").into());
     t.set_home_chart(tr(lang, "Home_Chart").into());
     t.set_home_places(tr(lang, "Home_Places").into());
+    t.set_home_last_server(tr(lang, "Home_LastServer").into());
+    t.set_home_last_server_join(tr(lang, "Home_LastServerJoin").into());
+    t.set_home_last_server_dismiss(tr(lang, "Home_LastServerDismiss").into());
     t.set_settings_center_win(tr(lang, "Settings_CenterWin").into());
     t.set_settings_center_game(tr(lang, "Settings_CenterGame").into());
     t.set_settings_game_res(tr(lang, "Settings_GameRes").into());
@@ -4276,6 +4415,17 @@ fn apply_i18n(ui: &AppWindow, lang: Lang) {
     t.set_settings_rp_server_desc(tr(lang, "Settings_DiscordRP_ServerDesc").into());
     t.set_settings_notify_server(tr(lang, "Settings_NotifyServer").into());
     t.set_settings_notify_server_desc(tr(lang, "Settings_NotifyServerDesc").into());
+    t.set_settings_last_server(tr(lang, "Settings_LastServer").into());
+    t.set_settings_last_server_desc(tr(lang, "Settings_LastServerDesc").into());
+    t.set_settings_last_server_ttl(tr(lang, "Settings_LastServerTtl").into());
+    t.set_settings_ttl_30m(tr(lang, "Settings_Ttl30m").into());
+    t.set_settings_ttl_1h(tr(lang, "Settings_Ttl1h").into());
+    t.set_settings_ttl_2h(tr(lang, "Settings_Ttl2h").into());
+    t.set_settings_ttl_6h(tr(lang, "Settings_Ttl6h").into());
+    t.set_settings_ttl_24h(tr(lang, "Settings_Ttl24h").into());
+    t.set_settings_ttl_forever(tr(lang, "Settings_TtlForever").into());
+    t.set_settings_ttl_custom(tr(lang, "Settings_TtlCustom").into());
+    t.set_settings_ttl_mins(tr(lang, "Settings_TtlMins").into());
     t.set_settings_discord_wait(tr(lang, "Settings_DiscordRP_Wait").into());
     t.set_settings_discord_connected(tr(lang, "Settings_DiscordRP_Connected").into());
     t.set_settings_discord_no_discord(tr(lang, "Settings_DiscordRP_NoDiscord").into());
@@ -4674,14 +4824,39 @@ fn wire(ui: &AppWindow, ctx: &Rc<RefCell<Ctx>>) {
     }
     {
         let ctx = Rc::clone(ctx);
-        ui.on_game_res_modal_save(move |pid: SharedString, mode: i32, w: i32, h: i32| {
-            ctx.borrow_mut().game_res_modal_save(&pid, mode, w, h);
+        let weak = weak.clone();
+        ui.on_rejoin_last_server(move || {
+            let ls = ctx.borrow().last_server.clone();
+            if let Some(ls) = ls {
+                {
+                    let mut c = ctx.borrow_mut();
+                    let base = c.config.base();
+                    let url = servers::server_uri(ls.place_id, &ls.job_id);
+                    c.places.launch(ls.place_id, &base);
+                    c.places.save(&base);
+                    c.play(Some(&url));
+                    c.home_dirty = true;
+                }
+                let c = ctx.borrow();
+                c.push_home(&weak.unwrap());
+            }
         });
     }
     {
         let ctx = Rc::clone(ctx);
-        ui.on_game_res_modal_close(move || {
-            ctx.borrow_mut().game_res_modal_close();
+        let weak = weak.clone();
+        ui.on_dismiss_last_server(move || {
+            {
+                let mut c = ctx.borrow_mut();
+                let base = c.config.base();
+                if let Some(ls) = &mut c.last_server {
+                    ls.dismissed = true;
+                    ls.save(&base);
+                }
+                c.home_dirty = true;
+            }
+            let c = ctx.borrow();
+            c.push_home(&weak.unwrap());
         });
     }
 
@@ -5130,6 +5305,46 @@ fn wire(ui: &AppWindow, ctx: &Rc<RefCell<Ctx>>) {
             }
             let c = ctx.borrow();
             c.push_settings(&weak.unwrap());
+        });
+    }
+    {
+        let ctx = Rc::clone(ctx);
+        let weak = weak.clone();
+        ui.on_last_server_prompt_set(move |v: bool| {
+            {
+                let mut c = ctx.borrow_mut();
+                c.config.last_server_prompt = v;
+                c.config.save();
+                c.home_dirty = true;
+            }
+            let c = ctx.borrow();
+            c.push_settings(&weak.unwrap());
+        });
+    }
+    {
+        let ctx = Rc::clone(ctx);
+        let weak = weak.clone();
+        ui.on_last_server_ttl_set(move |mins: i32| {
+            {
+                let mut c = ctx.borrow_mut();
+                c.config.last_server_ttl_mins = mins.clamp(0, 43_200) as u32;
+                c.config.save();
+                c.home_dirty = true;
+            }
+            let c = ctx.borrow();
+            c.push_settings(&weak.unwrap());
+        });
+    }
+    {
+        let ctx = Rc::clone(ctx);
+        ui.on_last_server_ttl_custom_set(move |text: SharedString| {
+            if let Ok(mut c) = ctx.try_borrow_mut() {
+                if let Ok(mins) = text.trim().parse::<u32>() {
+                    c.config.last_server_ttl_mins = mins.clamp(1, 43_200);
+                    c.config.save();
+                    c.home_dirty = true;
+                }
+            }
         });
     }
     {
@@ -6071,6 +6286,9 @@ pub fn run() -> Result<(), slint::PlatformError> {
         session_secs: 0,
         session_place: None,
         session_display: None,
+        session_job_id: None,
+        last_server: None,
+        last_server_icon_cache: RefCell::new(None),
         hidden_for_game: false,
         window_hidden: false,
         startup_launch_url,
@@ -6170,6 +6388,9 @@ pub fn run() -> Result<(), slint::PlatformError> {
             external_poll_ticks = external_poll_ticks.wrapping_add(1);
             if external_poll_ticks % 10 == 0 {
                 c.poll_external_session();
+                if c.last_server.is_some() && c.config.last_server_prompt {
+                    c.home_dirty = true;
+                }
             }
 
             if c.quit {
@@ -6295,6 +6516,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
                 }
                 let deeplink_ok = deep_link::status();
                 let screenshots = screenshots::scan();
+                let last_server = servers::LastServer::load(&base);
                 let _ = tx_bg.send(AsyncEvent::StartupReady(Box::new(StartupData {
                     installed,
                     mods_count,
@@ -6303,6 +6525,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
                     places,
                     deeplink_ok,
                     screenshots,
+                    last_server,
                 })));
             })
             .ok();
@@ -6382,6 +6605,10 @@ mod shots {
 
         // ---- Home ----
         ui.set_session_text("В игре 01:24:05 · Bloxburg".into());
+        ui.set_last_server_visible(true);
+        ui.set_last_server_title("Welcome to Bloxburg • 🇩🇪 Германия, Франкфурт".into());
+        ui.set_last_server_meta("осталось 1 ч 54 м".into());
+        ui.set_last_server_has_icon(false);
         ui.set_top_places(rows(vec![
             PlaceRow {
                 id: "920587237".into(),

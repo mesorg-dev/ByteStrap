@@ -54,6 +54,11 @@ export component SettingsPage inherits PageFade {
     in-out property <bool> show-logs: true;
     /// Всплывающее уведомление о сервере и пинге при подключении.
     in-out property <bool> notify-server: true;
+    /// Предложение входа на последний сервер в главном меню.
+    in-out property <bool> last-server-prompt: true;
+    /// Сколько минут показывать последний сервер (0 = всегда, по умолчанию 120 = 2 ч).
+    in-out property <int> last-server-ttl: 120;
+    in-out property <bool> last-server-custom: false;
     in-out property <int> pref-region: 0;
     in-out property <bool> discord-rp: true;
     in-out property <bool> rp-place: true;
@@ -131,6 +136,9 @@ export component SettingsPage inherits PageFade {
     callback close-tray-set(bool);
     callback show-logs-set(bool);
     callback notify-server-set(bool);
+    callback last-server-prompt-set(bool);
+    callback last-server-ttl-set(int);
+    callback last-server-ttl-custom-set(string);
     callback pref-region-set(int);
     callback auto-clean-set(bool);
     callback cfg-export();
@@ -446,6 +454,152 @@ export component SettingsPage inherits PageFade {
                             desc: T.settings_notify_server_desc;
                             checked: root.notify-server;
                             toggled(v) => { root.notify-server-set(v); }
+                        }
+                        OptionRow {
+                            title: T.settings_last_server;
+                            desc: T.settings_last_server_desc;
+                            checked: root.last-server-prompt;
+                            toggled(v) => { root.last-server-prompt-set(v); }
+                        }
+
+                        // Последний сервер: раскрывающийся под-блок длительности
+                        if root.last-server-prompt : Rectangle {
+                            property <bool> ls-is-custom: root.last-server-custom || (
+                                root.last-server-ttl != 30
+                                && root.last-server-ttl != 60
+                                && root.last-server-ttl != 120
+                                && root.last-server-ttl != 360
+                                && root.last-server-ttl != 1440
+                                && root.last-server-ttl != 0
+                            );
+
+                            HorizontalLayout {
+                                padding-left: 6px;
+                                spacing: 12px;
+
+                                Rectangle {
+                                    width: 1px;
+                                    background: #ffffff26;
+                                }
+
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: 8px;
+                                    padding-top: 2px;
+                                    padding-bottom: 4px;
+
+                                    Text {
+                                        text: T.settings_last_server_ttl;
+                                        font-size: 12px;
+                                        color: Theme.text-secondary;
+                                    }
+
+                                    HorizontalLayout {
+                                        spacing: 6px;
+
+                                        Btn {
+                                            label: T.settings_ttl_30m;
+                                            kind: 2;
+                                            active: !ls-is-custom && root.last-server-ttl == 30;
+                                            height: 28px;
+                                            pad-x: 12px;
+                                            clicked => {
+                                                root.last-server-custom = false;
+                                                root.last-server-ttl-set(30);
+                                            }
+                                        }
+                                        Btn {
+                                            label: T.settings_ttl_1h;
+                                            kind: 2;
+                                            active: !ls-is-custom && root.last-server-ttl == 60;
+                                            height: 28px;
+                                            pad-x: 12px;
+                                            clicked => {
+                                                root.last-server-custom = false;
+                                                root.last-server-ttl-set(60);
+                                            }
+                                        }
+                                        Btn {
+                                            label: T.settings_ttl_2h;
+                                            kind: 2;
+                                            active: !ls-is-custom && root.last-server-ttl == 120;
+                                            height: 28px;
+                                            pad-x: 12px;
+                                            clicked => {
+                                                root.last-server-custom = false;
+                                                root.last-server-ttl-set(120);
+                                            }
+                                        }
+                                        Btn {
+                                            label: T.settings_ttl_6h;
+                                            kind: 2;
+                                            active: !ls-is-custom && root.last-server-ttl == 360;
+                                            height: 28px;
+                                            pad-x: 12px;
+                                            clicked => {
+                                                root.last-server-custom = false;
+                                                root.last-server-ttl-set(360);
+                                            }
+                                        }
+                                        Btn {
+                                            label: T.settings_ttl_24h;
+                                            kind: 2;
+                                            active: !ls-is-custom && root.last-server-ttl == 1440;
+                                            height: 28px;
+                                            pad-x: 12px;
+                                            clicked => {
+                                                root.last-server-custom = false;
+                                                root.last-server-ttl-set(1440);
+                                            }
+                                        }
+                                        Btn {
+                                            label: T.settings_ttl_forever;
+                                            kind: 2;
+                                            active: !ls-is-custom && root.last-server-ttl == 0;
+                                            height: 28px;
+                                            pad-x: 12px;
+                                            clicked => {
+                                                root.last-server-custom = false;
+                                                root.last-server-ttl-set(0);
+                                            }
+                                        }
+                                        Btn {
+                                            label: T.settings_ttl_custom;
+                                            kind: 2;
+                                            active: ls-is-custom;
+                                            height: 28px;
+                                            pad-x: 12px;
+                                            clicked => {
+                                                root.last-server-custom = true;
+                                            }
+                                        }
+                                        Rectangle { horizontal-stretch: 1; }
+                                    }
+
+                                    if ls-is-custom : HorizontalLayout {
+                                        spacing: 8px;
+                                        alignment: start;
+
+                                        Text {
+                                            text: T.settings_ttl_mins + ":";
+                                            font-size: 12px;
+                                            color: Theme.text-secondary;
+                                            vertical-alignment: center;
+                                        }
+                                        ls-ttl-input := TextField {
+                                            width: 96px;
+                                            height: 28px;
+                                            text: root.last-server-ttl > 0 ? root.last-server-ttl : "120";
+                                            edited => {
+                                                root.last-server-ttl-custom-set(self.text);
+                                            }
+                                            accepted => {
+                                                root.last-server-ttl-custom-set(self.text);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                         OptionRow {
                             title: T.settings_discord_rp;
