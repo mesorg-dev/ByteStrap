@@ -797,7 +797,7 @@ impl Ctx {
     fn pick_death_sound(&mut self) {
         if let Some(path) = rfd::FileDialog::new()
             .set_title("Звук смерти Roblox")
-            .add_filter("Аудио", &["ogg", "mp3", "wav"])
+            .add_filter("Аудио", &["ogg", "wav"])
             .pick_file()
         {
             let p = path.to_string_lossy().to_string();

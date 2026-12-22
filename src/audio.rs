@@ -3,7 +3,7 @@
 //! Реализация только под Windows (rodio/WASAPI); на остальных платформах —
 //! беззвучная заглушка, чтобы не тянуть cpal в dev-сборки под Android.
 //! Источник звука: каталог `sounds/` рядом с exe (click/toggle/tab/success/
-//! error + .wav/.ogg/.mp3). Если файла нет — используется встроенный
+//! error + .wav/.ogg). Если файла нет — используется встроенный
 //! синтезированный вариант, так что звук работает сразу из коробки.
 //!
 //! Потоковые типы rodio (cpal) не Send/Sync, поэтому весь движок живёт в
@@ -23,7 +23,7 @@ pub const TAB: i32 = 2;
 pub const SUCCESS: i32 = 3;
 pub const ERROR: i32 = 4;
 
-/// Канонические имена (ищем <name>.wav/.ogg/.mp3 рядом с exe).
+/// Канонические имена (ищем <name>.wav/.ogg рядом с exe).
 const NAMES: [&str; 5] = ["click", "toggle", "tab", "success", "error"];
 
 /// Сообщения аудио-потоку.
@@ -152,7 +152,7 @@ fn load_sources() -> HashMap<&'static str, Vec<u8>> {
     for (i, name) in NAMES.iter().enumerate() {
         let mut loaded = None;
         if let Some(dir) = &dir {
-            for ext in ["wav", "ogg", "mp3"] {
+            for ext in ["wav", "ogg"] {
                 let path = dir.join(format!("{name}.{ext}"));
                 if path.is_file() {
                     if let Ok(bytes) = std::fs::read(&path) {

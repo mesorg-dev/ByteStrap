@@ -75,3 +75,8 @@ lto = "fat"
 codegen-units = 1
 strip = "symbols"
 panic = "abort"
+
+[profile.release-fast]
+inherits = "release"
+lto = "thin"
+codegen-units = 16

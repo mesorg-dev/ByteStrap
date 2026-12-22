@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#0D0E13" />
   <title>ByteStrap — Тёмный кастомный лаунчер для Roblox</title>
-  <meta name="description" content="ByteStrap — быстрый нативный лаунчер для Roblox на Rust и Slint: FastFlags, сервер-браузер с TCP-пингом, менеджер модов, внутрисерверный чат и цветовой оверлей." />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23161822' stroke='%2396A6FF' stroke-opacity='0.35'/%3E%3Cpath d='M16 5.2 C16.9 9.8 17.9 11.4 19.7 12.6 C21.5 13.8 23.7 14.7 25.9 15.2 C23.7 15.7 21.5 16.6 19.7 17.8 C17.9 19.0 16.9 20.6 16 25.2 C15.1 20.6 14.1 19.0 12.3 17.8 C10.5 16.6 8.3 15.7 6.1 15.2 C8.3 14.7 10.5 13.8 12.3 12.6 C14.1 11.4 15.1 9.8 16 5.2 Z' fill='%2396A6FF'/%3E%3C/svg%3E" />
+  <meta name="description" content="ByteStrap — быстрый нативный лаунчер для Roblox на Rust и Slint: FastFlags, сервер-браузер с TCP-пингом, менеджер модов, учёт времени и цветовой оверлей." />
+  <link rel="icon" type="image/png" href="assets/icon.png" />
   <link rel="stylesheet" href="styles-lavender.css" />
 </head>
 <body>
@@ -65,7 +65,7 @@
         </h1>
 
         <p class="hero-desc" data-i18n="hero_desc">
-          Нативный клиент на Rust с GPU-интерфейсом, редактором FastFlags, честным TCP-пингом серверов, менеджером модов, внутрисерверным чатом и цветовым оверлеем.
+          Нативный клиент на Rust и Slint с редактором FastFlags, честным TCP-пингом серверов, менеджером модов, учётом времени и цветовым оверлеем.
         </p>
 
         <div class="hero-cta">
@@ -185,11 +185,11 @@
             <div class="card-icon">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
             </div>
-            <h3 data-i18n="f3_title">Внутрисерверный чат</h3>
-            <p data-i18n="f3_desc">Общайтесь с другими пользователями ByteStrap, находясь на одном сервере Roblox, через лёгкий WebSocket relay без нагрузки на игру.</p>
+            <h3 data-i18n="f3_title">Лучшие плейсы и возврат на сервер</h3>
+            <p data-i18n="f3_desc">Учёт наигранных часов, витрина любимых плейсов с быстрым входом и карточка возврата на последний сервер Roblox прямо на главной.</p>
             <div class="card-tags mono">
-              <span>WebSocket Relay</span>
-              <span>Per-Server Room</span>
+              <span>Playtime</span>
+              <span>Last Server</span>
             </div>
           </article>
 
@@ -224,7 +224,7 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
             </div>
             <h3 data-i18n="f6_title">Производительность нативного Rust</h3>
-            <p data-i18n="f6_desc">Отрисовка на Slint (FemtoVG) с нулевой перерисовкой в простое, минимальным потреблением памяти и 1–8 потоками при загрузке обновлений клиента. Встроенная проверка целостности хешей версий, просмотр логов и авто-очистка кэша.</p>
+            <p data-i18n="f6_desc">Отрисовка на Slint (renderer-software) с чётким текстом, нулевой перерисовкой в простое, минимальным потреблением памяти и 1–8 потоками загрузки. Встроенная проверка целостности хешей версий, просмотр логов и авто-очистка кэша.</p>
             <div class="card-tags mono">
               <span>0 FPS Idle</span>
               <span>Hash Verify</span>
@@ -381,7 +381,7 @@
           </details>
           <details class="faq-item">
             <summary data-i18n="faq_q4">Что нужно для работы на Windows?</summary>
-            <p data-i18n="faq_a4">Windows 10 или Windows 11 (x64). Никаких дополнительных рантаймов вроде .NET или WebView2 устанавливать не требуется — интерфейс работает нативно через Slint и OpenGL/FemtoVG.</p>
+            <p data-i18n="faq_a4">Windows 10 или Windows 11 (x64). Никаких дополнительных рантаймов вроде .NET или WebView2 устанавливать не требуется — интерфейс работает нативно через Slint (renderer-software).</p>
           </details>
         </div>
       </div>
