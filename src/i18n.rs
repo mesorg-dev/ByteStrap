@@ -235,6 +235,9 @@ static RU: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| dict
     // Моды
     "Mods_H1" => "Моды",
     "Mods_Sub" => "Каждая папка в Mods/ — мод: включай, меняй порядок, применяй",
+    "Mods_WarnTitle" => "Внимание: риск для аккаунта",
+    "Mods_WarnBody" => "Roblox проверяет целостность клиента (Hyperion): замена текстур, скайбоксов, шрифтов и других файлов в PlatformContent может вызвать предупреждение или бан за модифицированный клиент.",
+    "Mods_WarnDismiss" => "Понятно",
     "Mods_Where" => "Папка модов",
     "Mods_OpenFolder" => "Открыть папку",
     "Mods_Refresh" => "Обновить",
@@ -628,6 +631,9 @@ static EN: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| dict
     // Mods
     "Mods_H1" => "Mods",
     "Mods_Sub" => "Each folder in Mods/ is a mod: toggle, reorder, apply",
+    "Mods_WarnTitle" => "Warning: account risk",
+    "Mods_WarnBody" => "Roblox verifies client integrity (Hyperion): replacing textures, skyboxes, fonts, or other files in PlatformContent may trigger a warning or ban for a modified client.",
+    "Mods_WarnDismiss" => "Got it",
     "Mods_Where" => "Mods folder",
     "Mods_OpenFolder" => "Open folder",
     "Mods_Refresh" => "Refresh",

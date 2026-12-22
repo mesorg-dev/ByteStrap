@@ -250,7 +250,7 @@ export component GamesPage inherits PageFade {
                 HorizontalLayout {
                     height: 18px;
                     spacing: 8px;
-                    alignment: center;
+                    alignment: start;
 
                     Text {
                         text: "ЛУЧШИЕ ПЛЕЙСЫ";
@@ -270,7 +270,7 @@ export component GamesPage inherits PageFade {
 
                     for place[idx] in root.top-places : top-card := Rectangle {
                         horizontal-stretch: 1;
-                        height: 72px;
+                        height: 62px;
                         border-radius: 14px;
                         background: #12141C;
                         border-width: 1px;
@@ -281,34 +281,36 @@ export component GamesPage inherits PageFade {
                             padding-left: 10px;
                             padding-right: 10px;
                             spacing: 10px;
-                            alignment: center;
 
-                            // Квадратная скруглённая аватарка 52x52px
-                            Rectangle {
-                                width: 52px;
-                                height: 52px;
-                                border-radius: 12px;
-                                clip: true;
-                                background: Theme.surface-2;
+                            // Квадратная скруглённая аватарка 42x42px
+                            VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    width: 42px;
+                                    height: 42px;
+                                    border-radius: 10px;
+                                    clip: true;
+                                    background: Theme.surface-2;
 
-                                if place.has-icon : Image {
-                                    width: 100%;
-                                    height: 100%;
-                                    source: place.icon;
-                                    image-fit: cover;
-                                }
+                                    if place.has-icon : Image {
+                                        width: 100%;
+                                        height: 100%;
+                                        source: place.icon;
+                                        image-fit: cover;
+                                    }
 
-                                if !place.has-icon : Rectangle {
-                                    width: 100%;
-                                    height: 100%;
-                                    background: #1e2230;
+                                    if !place.has-icon : Rectangle {
+                                        width: 100%;
+                                        height: 100%;
+                                        background: #1e2230;
 
-                                    IconGamepad {
-                                        width: 22px;
-                                        height: 22px;
-                                        c: Theme.accent;
-                                        x: (parent.width - 22px) / 2;
-                                        y: (parent.height - 22px) / 2;
+                                        IconGamepad {
+                                            width: 20px;
+                                            height: 20px;
+                                            c: Theme.accent;
+                                            x: (parent.width - 20px) / 2;
+                                            y: (parent.height - 20px) / 2;
+                                        }
                                     }
                                 }
                             }
@@ -317,7 +319,7 @@ export component GamesPage inherits PageFade {
                             VerticalLayout {
                                 horizontal-stretch: 1;
                                 alignment: center;
-                                spacing: 3px;
+                                spacing: 2px;
 
                                 Text {
                                     text: place.name;
@@ -336,22 +338,25 @@ export component GamesPage inherits PageFade {
                             }
 
                             // Кнопка быстрого входа
-                            Btn {
-                                label: "Зайти";
-                                kind: 1;
-                                height: 30px;
-                                min-width: 78px;
-                                horizontal-stretch: 0;
-                                pad-x: 12px;
-                                clicked => {
-                                    Snd.play(0);
-                                    root.launch(place.id);
+                            VerticalLayout {
+                                alignment: center;
+                                Btn {
+                                    label: "Зайти";
+                                    kind: 1;
+                                    height: 32px;
+                                    min-width: 72px;
+                                    horizontal-stretch: 0;
+                                    pad-x: 12px;
+                                    clicked => {
+                                        Snd.play(0);
+                                        root.launch(place.id);
+                                    }
                                 }
                             }
                         }
 
                         top-card-touch := TouchArea {
-                            width: parent.width - 96px;
+                            width: parent.width - 90px;
                             height: 100%;
                             mouse-cursor: MouseCursor.pointer;
                             clicked => {

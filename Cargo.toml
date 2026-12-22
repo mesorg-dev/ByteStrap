@@ -1,6 +1,6 @@
 [package]
 name = "bytestrap"
-version = "1.0.0"
+version = "1.2.0"
 edition = "2021"
 license = "GPL-3.0"
 repository = "https://github.com/mesorg-dev/ByteStrap"
@@ -33,7 +33,7 @@ slint = { version = "1.18", default-features = false, features = [
     "std",
     "compat-1-2",
     "backend-default",
-    "renderer-femtovg",
+    "renderer-software",
 ] }
 
 [target.'cfg(windows)'.dependencies]
@@ -41,7 +41,7 @@ rfd = "0.17"
 arboard = { version = "3", default-features = false, features = ["image-data"] }
 winreg = "0.55"
 # Звуки интерфейса (клики, тумблеры) — WASAPI через rodio.
-rodio = { version = "0.20", default-features = false, features = ["wav", "vorbis", "mp3"] }
+rodio = { version = "0.20", default-features = false, features = ["wav", "vorbis"] }
 # Локальное время для launcher.log (GetLocalTime); версия уже есть в дереве.
 windows-sys = { version = "0.61", features = [
     "Win32_System_SystemInformation",
@@ -56,12 +56,7 @@ windows-sys = { version = "0.61", features = [
 ] }
 # Winit-доступ для frameless-окна (drag/min/max); только Windows —
 # unstable-winit-030 в slint не собирается под android.
-slint = { version = "1.18", default-features = false, features = [
-    "std",
-    "compat-1-2",
-    "renderer-femtovg",
-    "unstable-winit-030",
-] }
+slint = { version = "1.18", default-features = false, features = ["unstable-winit-030"] }
 tray-icon = "0.26"
 
 [build-dependencies]

@@ -400,8 +400,8 @@ fn scan_backup(root: &Path) -> Result<Vec<ModFile>> {
     Ok(out)
 }
 
-/// Проверка: применены ли все файлы включённых модов.
-#[allow(dead_code)] // включается на этапе авто-применения после установки
+/// Проверка: применены ли все файлы включённых модов (используется в тестах).
+#[cfg(test)]
 pub fn all_applied(base: &Path, guid: &str) -> Result<bool> {
     let files = scan_enabled(base);
     Ok(files
@@ -441,14 +441,6 @@ pub fn move_mod(base: &Path, id: &str, delta: i32) -> Result<()> {
         }
     }
     save_index(base, &idx)
-}
-
-/// Создать папку Mods, если нет.
-#[allow(dead_code)]
-pub fn ensure_dir(base: &Path) -> Result<PathBuf> {
-    let root = base.join("Mods");
-    std::fs::create_dir_all(&root).context("create mods dir")?;
-    Ok(root)
 }
 
 // ===== Профили =====
