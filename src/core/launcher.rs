@@ -133,20 +133,6 @@ pub fn launch_or_install_studio(_base: &Path) -> std::io::Result<()> {
     ))
 }
 
-#[allow(dead_code)] // search/history — этап «поиска мест»
-pub fn place_url(place_id: u64) -> String {
-    format!("roblox://placeId={place_id}")
-}
-
-#[allow(dead_code)] // search/history — этап «поиска мест»
-pub fn server_url(place_id: u64, job_id: &str) -> String {
-    if job_id.is_empty() {
-        place_url(place_id)
-    } else {
-        format!("roblox://placeId={place_id}&gameInstanceId={job_id}")
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

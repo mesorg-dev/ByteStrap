@@ -175,13 +175,6 @@ mod imp {
         }
     }
 
-    /// Отправить пробел в игровое окно (если оно найдено).
-    #[allow(dead_code)]
-    pub fn press_space() {
-        let hwnd = find_game_hwnd();
-        press_space_hwnd(hwnd);
-    }
-
     /// Видимое топ-левел окно процесса RobloxPlayerBeta.
     pub fn find_game_hwnd() -> HWND {
         extern "system" fn cb(hwnd: HWND, lparam: LPARAM) -> i32 {

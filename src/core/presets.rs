@@ -1,8 +1,6 @@
 //! Пресеты-контролы (схема Voidstrap): не чипы, а дропдауны/тумблеры,
 //! которые пишут один-два флага. `options[0]` = «Авто» → флаг удаляется.
 
-use crate::core::flags;
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     /// Выпадающий список: options[i] → flags[i]; index 0 удаляет флаг.
@@ -182,15 +180,6 @@ fn set_flag(flags: &mut Vec<(String, String)>, name: &str, value: &str) {
 
 fn remove_flag(flags: &mut Vec<(String, String)>, name: &str) {
     flags.retain(|(n, _)| !n.trim().eq_ignore_ascii_case(name));
-}
-
-/// Доступность: registry-валидация значений (для тестов/ UI-подсказок).
-#[allow(dead_code)]
-pub fn validate_preset(p: &Preset) -> Result<(), String> {
-    for (flag, value) in p.map {
-        flags::validate(flag, value).map_err(|e| format!("{flag}: {e:?}"))?;
-    }
-    Ok(())
 }
 
 #[cfg(test)]

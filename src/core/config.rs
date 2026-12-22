@@ -129,6 +129,9 @@ pub struct Config {
     /// Сколько минут показывать последний сервер в главном меню (0 = бессрочно, по умолчанию 120 = 2 часа).
     #[serde(default = "default_last_server_ttl")]
     pub last_server_ttl_mins: u32,
+    /// Скрыть предупреждение о риске подмены файлов клиента на странице модов.
+    #[serde(default)]
+    pub hide_mods_warning: bool,
 }
 
 fn default_res_w() -> u32 { 1920 }
@@ -197,6 +200,7 @@ impl Default for Config {
             preferred_region: 0,
             last_server_prompt: true,
             last_server_ttl_mins: 120,
+            hide_mods_warning: false,
         }
     }
 }

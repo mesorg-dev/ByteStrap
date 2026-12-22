@@ -20,6 +20,8 @@ export component ModsPage inherits PageFade {
     in-out property <int> profile-sel-index: -1;
     in-out property <bool> profile-sel-valid: false;
     in-out property <bool> profiles-empty: false;
+    /// Показывать предупреждение о риске подмены файлов клиента.
+    in-out property <bool> show-warning: true;
     /// Открыт ли комбобокс профилей (для высоты скролла).
     in-out property <bool> profile-open: false;
 
@@ -145,6 +147,7 @@ export component ModsPage inherits PageFade {
     callback shiftlock-set(int);
     callback shiftlock-pick();
     callback open-packs-link();
+    callback dismiss-warning();
 
     callback open-folder();
     callback refresh();
@@ -181,7 +184,55 @@ export component ModsPage inherits PageFade {
             font-size: 13px;
             color: Theme.fg-dim;
         }
-        Rectangle { height: 16px; }
+        Rectangle { height: 12px; }
+
+        if root.show-warning : Rectangle {
+            background: #FBBF2414;
+            border-radius: Theme.r-md;
+            border-width: 1px;
+            border-color: #FBBF2440;
+
+            HorizontalLayout {
+                padding-left: 14px;
+                padding-right: 12px;
+                padding-top: 10px;
+                padding-bottom: 10px;
+                spacing: 12px;
+                alignment: space-between;
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 3px;
+
+                    Text {
+                        text: T.mods_warn_title;
+                        font-family: Theme.font;
+                        font-size: 13px;
+                        font-weight: 600;
+                        color: #FBBF24;
+                    }
+                    Text {
+                        text: T.mods_warn_body;
+                        font-family: Theme.font;
+                        font-size: 12px;
+                        color: Theme.text-secondary;
+                        wrap: word-wrap;
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+                    Btn {
+                        label: T.mods_warn_dismiss;
+                        kind: 2;
+                        height: 28px;
+                        pad-x: 12px;
+                        clicked => { root.dismiss-warning(); }
+                    }
+                }
+            }
+        }
+        if root.show-warning : Rectangle { height: 12px; }
 
         flick := Flickable {
             vertical-stretch: 1;

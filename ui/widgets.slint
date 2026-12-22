@@ -16,14 +16,6 @@ export component PageFade inherits Rectangle {
     init => { root.shown = true; }
 }
 
-// ===== Карточка: приподнятая поверхность без теней =====
-export component Card inherits Rectangle {
-    background: Theme.surface;
-    border-radius: Theme.r-lg;
-    border-width: 1px;
-    border-color: Theme.border;
-}
-
 // ===== Кнопка (таблетка) =====
 // kind: 0 — Primary (лавандовый акцент), 1 — Secondary (матовая поверхность + обводка),
 //       2 — Ghost / Subtle (прозрачная / активная), 3 — Danger (приглушённо-красная).

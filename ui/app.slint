@@ -2,12 +2,8 @@
 // кастомный titlebar + сайдбар, переключение страниц, анимированные модалки.
 // Состояние и колбэки — из контроллера src/app_slint.rs.
 
-import "../assets/fonts/Inter-Regular.ttf";
-import "../assets/fonts/Inter-Bold.ttf";
 import "../assets/fonts/JetBrainsMono-Regular.ttf";
 import "../assets/fonts/JetBrainsMono-Bold.ttf";
-import "../assets/fonts/Unbounded-Regular.ttf";
-import "../assets/fonts/Unbounded-Bold.ttf";
 
 import { Theme } from "theme.slint";
 import { Snd } from "snd.slint";
@@ -135,6 +131,7 @@ export component AppWindow inherits Window {
     in-out property <string> mods-skybox-path: "";
     in-out property <int> mods-shiftlock-mode: 0;
     in-out property <string> mods-shiftlock-path: "";
+    in-out property <bool> mods-show-warning: true;
 
     // Flags (page 2)
     in-out property <bool> flags-has-client: false;
@@ -332,6 +329,7 @@ export component AppWindow inherits Window {
     callback mods-shiftlock-set(int);
     callback mods-shiftlock-pick();
     callback mods-open-packs-link();
+    callback mods-dismiss-warning();
     callback mods-toggle-mod(string, bool);
     callback mods-move-mod(string, int);
     callback mods-open-mod-folder(string);
@@ -658,6 +656,7 @@ export component AppWindow inherits Window {
                     skybox-path: root.mods-skybox-path;
                     shiftlock-mode: root.mods-shiftlock-mode;
                     shiftlock-path: root.mods-shiftlock-path;
+                    show-warning: root.mods-show-warning;
                     death-sound-set(m) => { root.mods-death-sound-set(m); }
                     death-sound-pick => { root.mods-death-sound-pick(); }
                     cursor-set(m) => { root.mods-cursor-set(m); }
@@ -671,6 +670,7 @@ export component AppWindow inherits Window {
                     shiftlock-set(m) => { root.mods-shiftlock-set(m); }
                     shiftlock-pick => { root.mods-shiftlock-pick(); }
                     open-packs-link => { root.mods-open-packs-link(); }
+                    dismiss-warning => { root.mods-dismiss-warning(); }
                     open-folder => { root.mods-open-folder(); }
                     refresh => { root.mods-refresh(); }
                     apply => { root.mods-apply(); }

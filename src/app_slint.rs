@@ -571,7 +571,7 @@ impl Ctx {
     /// Пустой набор не пишем, чтобы не стирать сохранённый файл.
     fn ensure_flags_before_launch(&mut self, guid: &str) {
         let map: BTreeMap<String, String> =
-            if !self.config.active_flag_profile.is_empty() {
+            if !self.flags_dirty && !self.config.active_flag_profile.is_empty() {
                 let profiles = flags::load_profiles(&self.config.base());
                 match profiles.profiles.get(&self.config.active_flag_profile) {
                     Some(p) => flags::profile_to_flags(p).into_iter().collect(),
@@ -580,10 +580,17 @@ impl Ctx {
             } else {
                 self.flags.iter().cloned().collect()
             };
+        let dir = self.flags_dir(guid);
         if map.is_empty() {
+            if self.flags_dirty {
+                let path = flags::flags_path(&dir);
+                if path.exists() {
+                    let _ = std::fs::remove_file(&path);
+                }
+                self.flags_dirty = false;
+            }
             return;
         }
-        let dir = self.flags_dir(guid);
         match flags::save(&dir, &map) {
             Ok(()) => {
                 self.flags = map.into_iter().collect();
@@ -1645,6 +1652,17 @@ impl Ctx {
                 #[cfg(windows)]
                 AsyncEvent::Tray(action) => match action {
                     tray::Action::Show => {
+                        let pending = Config::base_dir().join("pending_launch.url");
+                        if let Ok(url) = std::fs::read_to_string(&pending) {
+                            let _ = std::fs::remove_file(&pending);
+                            let url = url.trim().to_string();
+                            if url.starts_with("roblox://") {
+                                self.play(Some(&url));
+                                if self.hidden_for_game {
+                                    continue;
+                                }
+                            }
+                        }
                         let ui = self.weak.clone().unwrap();
                         let _ = ui.show();
                         self.window_hidden = false;
@@ -3539,6 +3557,7 @@ impl Ctx {
                 .into(),
         );
         ui.set_mods_textures_mode(self.config.textures_mode);
+        ui.set_mods_show_warning(!self.config.hide_mods_warning);
         ui.set_mods_textures_path(
             Path::new(self.config.textures_path.trim())
                 .file_name()
@@ -4470,6 +4489,9 @@ fn apply_i18n(ui: &AppWindow, lang: Lang) {
     t.set_btn_no(tr(lang, "Btn_No").into());
     t.set_mods_h1(tr(lang, "Mods_H1").into());
     t.set_mods_sub(tr(lang, "Mods_Sub").into());
+    t.set_mods_warn_title(tr(lang, "Mods_WarnTitle").into());
+    t.set_mods_warn_body(tr(lang, "Mods_WarnBody").into());
+    t.set_mods_warn_dismiss(tr(lang, "Mods_WarnDismiss").into());
     t.set_mods_where(tr(lang, "Mods_Where").into());
     t.set_mods_open_folder(tr(lang, "Mods_OpenFolder").into());
     t.set_mods_refresh(tr(lang, "Mods_Refresh").into());
@@ -5774,6 +5796,18 @@ fn wire(ui: &AppWindow, ctx: &Rc<RefCell<Ctx>>) {
     {
         let ctx = Rc::clone(ctx);
         let weak = weak.clone();
+        ui.on_mods_dismiss_warning(move || {
+            let mut c = ctx.borrow_mut();
+            c.config.hide_mods_warning = true;
+            c.config.save();
+            if let Some(ui) = weak.upgrade() {
+                ui.set_mods_show_warning(false);
+            }
+        });
+    }
+    {
+        let ctx = Rc::clone(ctx);
+        let weak = weak.clone();
         ui.on_mods_toggle_mod(move |id: SharedString, on: bool| {
             {
                 let mut c = ctx.borrow_mut();
@@ -6155,8 +6189,74 @@ fn wire(ui: &AppWindow, ctx: &Rc<RefCell<Ctx>>) {
 
 // ===== Точка входа =====
 
+#[cfg(windows)]
+struct SingleInstance {
+    mutex: windows_sys::Win32::Foundation::HANDLE,
+    event: windows_sys::Win32::Foundation::HANDLE,
+}
+
+#[cfg(windows)]
+impl Drop for SingleInstance {
+    fn drop(&mut self) {
+        unsafe {
+            if !self.event.is_null() {
+                windows_sys::Win32::Foundation::CloseHandle(self.event);
+            }
+            if !self.mutex.is_null() {
+                windows_sys::Win32::Foundation::CloseHandle(self.mutex);
+            }
+        }
+    }
+}
+
+#[cfg(windows)]
+fn acquire_single_instance() -> Option<SingleInstance> {
+    use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS};
+    use windows_sys::Win32::System::Threading::{
+        CreateEventW, CreateMutexW, OpenEventW, SetEvent, EVENT_MODIFY_STATE,
+    };
+
+    let mutex_name: Vec<u16> = "Local\\ByteStrap.SingleInstance.v1\0".encode_utf16().collect();
+    let event_name: Vec<u16> = "Local\\ByteStrap.ShowWindow.v1\0".encode_utf16().collect();
+
+    unsafe {
+        let mutex = CreateMutexW(std::ptr::null(), 0, mutex_name.as_ptr());
+        if mutex.is_null() {
+            return Some(SingleInstance {
+                mutex: std::ptr::null_mut(),
+                event: std::ptr::null_mut(),
+            });
+        }
+        if GetLastError() == ERROR_ALREADY_EXISTS {
+            if let Some(url) = std::env::args().skip(1).find(|a| a.starts_with("roblox://")) {
+                let dir = Config::base_dir();
+                let _ = std::fs::create_dir_all(&dir);
+                let _ = std::fs::write(dir.join("pending_launch.url"), url);
+            }
+            let ev = OpenEventW(EVENT_MODIFY_STATE, 0, event_name.as_ptr());
+            if !ev.is_null() {
+                SetEvent(ev);
+                CloseHandle(ev);
+            }
+            CloseHandle(mutex);
+            return None;
+        }
+        let event = CreateEventW(std::ptr::null(), 0, 0, event_name.as_ptr());
+        Some(SingleInstance { mutex, event })
+    }
+}
+
 /// Точка входа: основной (и единственный) бинарник `bytestrap`.
 pub fn run() -> Result<(), slint::PlatformError> {
+    #[cfg(windows)]
+    let _single_instance = match acquire_single_instance() {
+        Some(si) => si,
+        None => {
+            logger::info("Второй экземпляр ByteStrap — активировано существующее окно");
+            return Ok(());
+        }
+    };
+
     logger::info("Интерфейс Slint запущен");
 
     let ui = AppWindow::new()?;
@@ -6228,6 +6328,28 @@ pub fn run() -> Result<(), slint::PlatformError> {
     // Трей строится на главном потоке (win32-цикл качает winit).
     #[cfg(windows)]
     tray::spawn(tx.clone());
+
+    // Пробуждение окна при попытке запуска второго экземпляра (в т.ч. из трея).
+    #[cfg(windows)]
+    if !_single_instance.event.is_null() {
+        let ev_addr = _single_instance.event as usize;
+        let show_tx = tx.clone();
+        std::thread::spawn(move || {
+            use windows_sys::Win32::Foundation::WAIT_OBJECT_0;
+            use windows_sys::Win32::System::Threading::{WaitForSingleObject, INFINITE};
+            let ev = ev_addr as windows_sys::Win32::Foundation::HANDLE;
+            loop {
+                let res = unsafe { WaitForSingleObject(ev, INFINITE) };
+                if res == WAIT_OBJECT_0 {
+                    if show_tx.send(AsyncEvent::Tray(tray::Action::Show)).is_err() {
+                        break;
+                    }
+                } else {
+                    break;
+                }
+            }
+        });
+    }
 
     let weak = ui.as_weak();
     let overlay = overlay::spawn(overlay::Params {
