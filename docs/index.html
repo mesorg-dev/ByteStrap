@@ -1,58 +1,52 @@
-<!doctype html>
-<html lang="ru" data-theme="editingnews">
+﻿<!doctype html>
+<html lang="ru">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="theme-color" content="#000000" />
+  <meta name="theme-color" content="#0D0E13" />
   <title>ByteStrap — Тёмный кастомный лаунчер для Roblox</title>
   <meta name="description" content="ByteStrap — быстрый нативный лаунчер для Roblox на Rust и Slint: FastFlags, сервер-браузер с TCP-пингом, менеджер модов, внутрисерверный чат и цветовой оверлей." />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%230A0A0A' stroke='%23FFFFFF' stroke-opacity='0.22'/%3E%3Cpath d='M16 5.2 C16.9 9.8 17.9 11.4 19.7 12.6 C21.5 13.8 23.7 14.7 25.9 15.2 C23.7 15.7 21.5 16.6 19.7 17.8 C17.9 19.0 16.9 20.6 16 25.2 C15.1 20.6 14.1 19.0 12.3 17.8 C10.5 16.6 8.3 15.7 6.1 15.2 C8.3 14.7 10.5 13.8 12.3 12.6 C14.1 11.4 15.1 9.8 16 5.2 Z' fill='%23FFFFFF'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23161822' stroke='%2396A6FF' stroke-opacity='0.35'/%3E%3Cpath d='M16 5.2 C16.9 9.8 17.9 11.4 19.7 12.6 C21.5 13.8 23.7 14.7 25.9 15.2 C23.7 15.7 21.5 16.6 19.7 17.8 C17.9 19.0 16.9 20.6 16 25.2 C15.1 20.6 14.1 19.0 12.3 17.8 C10.5 16.6 8.3 15.7 6.1 15.2 C8.3 14.7 10.5 13.8 12.3 12.6 C14.1 11.4 15.1 9.8 16 5.2 Z' fill='%2396A6FF'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="styles-lavender.css" />
 </head>
 <body>
-  <!-- Procedural deep-space starfield, orbital rings & subtle radial glows -->
+  <!-- Procedural deep-space starfield & radial nebulae (mirrors ui/stars.slint) -->
   <canvas id="starfield" aria-hidden="true"></canvas>
-  <div class="orbit-ring orbit-1" aria-hidden="true"></div>
-  <div class="orbit-ring orbit-2" aria-hidden="true"></div>
   <div class="nebula nebula-1" aria-hidden="true"></div>
   <div class="nebula nebula-2" aria-hidden="true"></div>
+  <div class="nebula nebula-3" aria-hidden="true"></div>
 
-  <!-- Floating Pill Header (editingnews.com glass bar) -->
+  <!-- Top Navigation -->
   <header class="site-header">
-    <div class="container">
-      <div class="header-pill">
-        <a href="#top" class="brand" aria-label="ByteStrap Home">
-          <span class="brand-badge">
-            <svg class="star-icon" viewBox="0 0 18 18" aria-hidden="true">
-              <path d="M9 0.8 C9.8 4.6 10.6 5.9 12.1 6.9 C13.6 7.9 15.4 8.6 17.2 9 C15.4 9.4 13.6 10.1 12.1 11.1 C10.6 12.1 9.8 13.4 9 17.2 C8.2 13.4 7.4 12.1 5.9 11.1 C4.4 10.1 2.6 9.4 0.8 9 C2.6 8.6 4.4 7.9 5.9 6.9 C7.4 5.9 8.2 4.6 9 0.8 Z" />
-            </svg>
-          </span>
-          <span class="brand-text">
-            <span class="brand-name">ByteStrap</span>
-            <span class="brand-sub">R O B L O X</span>
-          </span>
-          <span class="version-pill mono" id="nav-version">v1.0.0</span>
-        </a>
+    <div class="container header-inner">
+      <a href="#top" class="brand" aria-label="ByteStrap Home">
+        <span class="brand-badge">
+          <svg class="star-icon" viewBox="0 0 18 18" aria-hidden="true">
+            <path d="M9 0.8 C9.8 4.6 10.6 5.9 12.1 6.9 C13.6 7.9 15.4 8.6 17.2 9 C15.4 9.4 13.6 10.1 12.1 11.1 C10.6 12.1 9.8 13.4 9 17.2 C8.2 13.4 7.4 12.1 5.9 11.1 C4.4 10.1 2.6 9.4 0.8 9 C2.6 8.6 4.4 7.9 5.9 6.9 C7.4 5.9 8.2 4.6 9 0.8 Z" />
+          </svg>
+        </span>
+        <span class="brand-text">
+          <span class="brand-name">ByteStrap</span>
+          <span class="brand-sub">R O B L O X</span>
+        </span>
+        <span class="version-pill mono" id="nav-version">v1.0.0</span>
+      </a>
 
-        <nav class="pill-nav" aria-label="Primary">
-          <a href="#preview" class="pill-link active" data-i18n="nav_preview">Интерфейс</a>
-          <a href="#features" class="pill-link" data-i18n="nav_features">Функции</a>
-          <a href="#servers" class="pill-link" data-i18n="nav_servers">Сервера</a>
-          <a href="#download" class="pill-link" data-i18n="nav_download">Скачать</a>
-          <a href="#faq" class="pill-link" data-i18n="nav_faq">FAQ</a>
-        </nav>
+      <nav class="pill-nav" aria-label="Primary">
+        <a href="#preview" class="pill-link active" data-i18n="nav_preview">Интерфейс</a>
+        <a href="#features" class="pill-link" data-i18n="nav_features">Функции</a>
+        <a href="#servers" class="pill-link" data-i18n="nav_servers">Сервера</a>
+        <a href="#download" class="pill-link" data-i18n="nav_download">Скачать</a>
+        <a href="#faq" class="pill-link" data-i18n="nav_faq">FAQ</a>
+      </nav>
 
-        <div class="header-actions">
-          <button type="button" class="theme-toggle mono" id="theme-toggle" title="Переключить тему (Mono / Lavender)">
-            <span class="theme-opt active" data-theme-opt="editingnews">Mono</span>
-            <span class="theme-opt" data-theme-opt="lavender">Lav</span>
-          </button>
-          <button type="button" class="lang-toggle mono" id="lang-toggle" aria-label="Switch language">
-            <span class="lang-opt active" data-lang="ru">RU</span>
-            <span class="lang-opt" data-lang="en">EN</span>
-          </button>
-          <a href="#download" class="btn btn-primary btn-sm" data-i18n="btn_download_short">Скачать</a>
-        </div>
+      <div class="header-actions">
+        <button type="button" class="lang-toggle mono" id="lang-toggle" aria-label="Switch language">
+          <span class="lang-opt active" data-lang="ru">RU</span>
+          <span class="lang-sep">/</span>
+          <span class="lang-opt" data-lang="en">EN</span>
+        </button>
+        <a href="#download" class="btn btn-primary btn-sm" data-i18n="btn_download_short">Скачать</a>
       </div>
     </div>
   </header>
@@ -61,31 +55,13 @@
     <!-- Hero Section -->
     <section class="hero">
       <div class="container hero-inner">
-        <!-- Centered Orbital Star Emblem (editingnews.com signature centerpiece) -->
-        <div class="hero-emblem" aria-hidden="true">
-          <div class="emblem-halo"></div>
-          <svg class="emblem-orbit" viewBox="0 0 120 120">
-            <circle cx="60" cy="60" r="46" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="1" />
-            <ellipse cx="60" cy="60" rx="54" ry="20" transform="rotate(-24 60 60)" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="1.1" />
-            <circle cx="103" cy="39" r="2.2" fill="#65F6D1" />
-            <circle cx="18" cy="82" r="1.8" fill="#FF6B4A" />
-          </svg>
-          <div class="emblem-core">
-            <svg class="emblem-star" viewBox="0 0 18 18">
-              <path d="M9 0.8 C9.8 4.6 10.6 5.9 12.1 6.9 C13.6 7.9 15.4 8.6 17.2 9 C15.4 9.4 13.6 10.1 12.1 11.1 C10.6 12.1 9.8 13.4 9 17.2 C8.2 13.4 7.4 12.1 5.9 11.1 C4.4 10.1 2.6 9.4 0.8 9 C2.6 8.6 4.4 7.9 5.9 6.9 C7.4 5.9 8.2 4.6 9 0.8 Z" />
-            </svg>
-          </div>
-        </div>
-
-        <div class="hero-hairline" aria-hidden="true"></div>
-
         <div class="status-chip">
           <span class="status-dot" aria-hidden="true"></span>
           <span class="mono" data-i18n="hero_badge">Клиент готов · Rust + Slint · GPL-3.0</span>
         </div>
 
         <h1 class="hero-title" data-i18n="hero_title">
-          ByteStrap<br /><span class="hero-subline">Тёмный лаунчер для Roblox</span>
+          Тёмный лаунчер для Roblox<br />без лишнего шума.
         </h1>
 
         <p class="hero-desc" data-i18n="hero_desc">
@@ -105,8 +81,8 @@
             </svg>
             <span data-i18n="hero_cta_github">GitHub</span>
           </a>
-          <a href="https://t.me/mesorgdev" target="_blank" rel="noopener" class="btn-text-link mono">
-            @mesorgdev
+          <a href="https://t.me/mesorgdev" target="_blank" rel="noopener" class="btn btn-subtle btn-lg">
+            <span class="mono">@mesorgdev</span>
           </a>
         </div>
 
@@ -170,7 +146,7 @@
     </section>
 
     <!-- Bento Grid Features -->
-    <section class="section section-alt-1" id="features">
+    <section class="section" id="features">
       <div class="container">
         <div class="section-head">
           <span class="section-eyebrow mono" data-i18n="feat_eyebrow">ВОЗМОЖНОСТИ</span>
@@ -261,7 +237,7 @@
     </section>
 
     <!-- Interactive Server Browser & FastFlag Preview Section -->
-    <section class="section section-alt-2" id="servers">
+    <section class="section" id="servers">
       <div class="container split-grid">
         <div class="widget-card">
           <div class="widget-head">
@@ -269,7 +245,7 @@
               <span class="mono widget-label" data-i18n="srv_label">СЕРВЕР-БРАУЗЕР</span>
               <h3 class="widget-title" data-i18n="srv_title">Честный TCP-пинг до дата-центров</h3>
             </div>
-            <button type="button" class="btn btn-ghost btn-xs mono" id="ping-refresh-btn" data-i18n="srv_ping_btn">Проверить пинг</button>
+            <button type="button" class="btn btn-subtle btn-xs mono" id="ping-refresh-btn" data-i18n="srv_ping_btn">Проверить пинг</button>
           </div>
           <p class="widget-desc" data-i18n="srv_desc">Фильтруйте публичные серверы по региону (EU / US / ASIA), копируйте JobId или заходите на лучший сервер одним нажатием.</p>
 
@@ -330,7 +306,7 @@
     </section>
 
     <!-- Download Section -->
-    <section class="section section-alt-3" id="download">
+    <section class="section" id="download">
       <div class="container">
         <div class="download-card">
           <div class="download-left">
@@ -422,7 +398,6 @@
         <span class="footer-copy mono">· GPL-3.0 · Not affiliated with Roblox Corporation</span>
       </div>
       <div class="footer-links mono">
-        <a href="lavender.html" data-i18n="footer_lavender">Lavender Variant</a>
         <a href="https://github.com/mesorg-dev/ByteStrap" target="_blank" rel="noopener">GitHub</a>
         <a href="https://github.com/mesorg-dev/ByteStrap/releases" target="_blank" rel="noopener">Releases</a>
         <a href="https://t.me/mesorgdev" target="_blank" rel="noopener">Telegram</a>

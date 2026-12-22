@@ -44,9 +44,8 @@
       const sy = s.y * h;
 
       if (s.hero) {
-        const isLav = document.documentElement.dataset.theme === "lavender";
         ctx.shadowBlur = 8;
-        ctx.shadowColor = isLav ? "rgba(150, 166, 255, 0.55)" : "rgba(255, 255, 255, 0.55)";
+        ctx.shadowColor = "rgba(150, 166, 255, 0.55)";
         ctx.fillStyle = `rgba(255, 255, 255, ${a.toFixed(3)})`;
       } else {
         ctx.shadowBlur = 0;
@@ -272,27 +271,6 @@
   document.getElementById("lang-toggle").addEventListener("click", () => {
     applyLanguage(currentLang === "ru" ? "en" : "ru");
   });
-
-  // ===== 2b. Theme Switcher (EditingNews Mono / Saved Lavender) =====
-  const themeToggle = document.getElementById("theme-toggle");
-  function applyTheme(theme) {
-    document.documentElement.dataset.theme = theme;
-    localStorage.setItem("bs_site_theme", theme);
-    document.querySelectorAll(".theme-opt").forEach((opt) => {
-      opt.classList.toggle("active", opt.dataset.themeOpt === theme);
-    });
-    if (reducedMotion) drawStars(0);
-  }
-  const savedTheme = localStorage.getItem("bs_site_theme");
-  if (savedTheme === "editingnews" || savedTheme === "lavender") {
-    applyTheme(savedTheme);
-  }
-  if (themeToggle) {
-    themeToggle.addEventListener("click", () => {
-      const next = document.documentElement.dataset.theme === "lavender" ? "editingnews" : "lavender";
-      applyTheme(next);
-    });
-  }
 
   // ===== 3. Interactive Launcher Showcase Tabs =====
   const shotImg = document.getElementById("shot-img");
